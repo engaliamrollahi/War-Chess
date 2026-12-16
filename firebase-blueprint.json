@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "CommanderProfile": {
+      "title": "CommanderProfile",
+      "description": "Cloud-synced War Chess commander statistics and rank rating.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the commander."
+        },
+        "commanderName": {
+          "type": "string",
+          "description": "Display callsign for the commander."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Total victories recorded."
+        },
+        "losses": {
+          "type": "integer",
+          "description": "Total defeats recorded."
+        },
+        "draws": {
+          "type": "integer",
+          "description": "Total draws recorded."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Tactical War Chess ELO rating."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "commanderName",
+        "wins",
+        "losses",
+        "draws",
+        "rating",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BattleRecord": {
+      "title": "BattleRecord",
+      "description": "Archived War Chess match log and optional Gemini AI tactical summary.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["OFFLINE_AI", "GEMINI_AI", "LOCAL_PVP"],
+          "description": "Game mode played."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["WIN", "LOSS", "DRAW"],
+          "description": "Match result from the player's perspective."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["RECRUIT", "TACTICAL", "GENERAL"],
+          "description": "AI tactical difficulty."
+        },
+        "moveCount": {
+          "type": "integer",
+          "description": "Total half-moves played in the match."
+        },
+        "pgnSummary": {
+          "type": "string",
+          "description": "Compact move notation summary."
+        },
+        "aiNotes": {
+          "type": "string",
+          "description": "Optional Gemini AI tactical post-match note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when match was recorded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when match was updated."
+        }
+      },
+      "required": [
+        "mode",
+        "outcome",
+        "difficulty",
+        "moveCount",
+        "pgnSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/CommanderProfile"
+      },
+      "description": "Per-user War Chess commander profile and combat record."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": {
+        "$ref": "#/entities/BattleRecord"
+      },
+      "description": "Per-user archived War Chess battle records."
+    }
+  }
+}

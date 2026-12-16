@@ -1,0 +1,402 @@
+package com.example.ui.screens
+
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.chess.AiDifficulty
+import com.example.data.PlayUpdateUiState
+import com.example.ui.viewmodel.CloudMatchesUiState
+import com.example.ui.viewmodel.WarChessViewModel
+import kotlin.math.roundToInt
+
+@Composable
+fun SettingsScreen(
+    viewModel: WarChessViewModel,
+    playUpdateLauncher: ActivityResultLauncher<IntentSenderRequest>,
+    modifier: Modifier = Modifier
+) {
+    val localStats by viewModel.localStats.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val cloudProfile by viewModel.cloudProfile.collectAsStateWithLifecycle()
+    val cloudMatchesState by viewModel.cloudMatchesState.collectAsStateWithLifecycle()
+    val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
+    val playUpdateState by viewModel.playUpdateState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 720.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = "تنظیمات میدان نبرد و همگام‌سازی",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            // 1. Tactical Difficulty & 3D Camera Controls
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("سطح هوش مصنوعی و نمای سه‌بعدی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+
+                    Text("درجه سختی هوش مصنوعی (آفلاین و جمنای):", style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AiDifficulty.entries.forEach { diff ->
+                            FilterChip(
+                                selected = localStats.difficulty == diff,
+                                onClick = { viewModel.selectDifficulty(diff) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("diff_${diff.name.lowercase()}"),
+                                label = { Text(diff.persianLabel, maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "زاویه دوربین سه‌بعدی: ${localStats.cameraTiltDegrees.roundToInt()}°",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Slider(
+                        value = localStats.cameraTiltDegrees,
+                        onValueChange = { viewModel.setCameraTilt(it) },
+                        valueRange = 18f..54f,
+                        modifier = Modifier.testTag("camera_tilt_slider")
+                    )
+
+                    SettingToggleRow(
+                        title = "جلوه‌های شلیک و انفجار سه‌بعدی",
+                        subtitle = "نمایش رد گلوله و موج انفجار هنگام حمله",
+                        checked = localStats.combatVfxEnabled,
+                        testTag = "toggle_combat_vfx",
+                        onCheckedChange = { viewModel.setCombatVfx(it) }
+                    )
+                    SettingToggleRow(
+                        title = "لرزش لمسی در نبرد",
+                        subtitle = "بازخورد لرزشی هنگام حرکت و شلیک مهره‌ها",
+                        checked = localStats.hapticsEnabled,
+                        testTag = "toggle_haptics",
+                        onCheckedChange = { viewModel.setHaptics(it) }
+                    )
+                    SettingToggleRow(
+                        title = "چرخش خودکار صفحه در حالت دونفره",
+                        subtitle = "تغییر خودکار زاویه دید پس از هر نوبت",
+                        checked = localStats.autoFlipInPvp,
+                        testTag = "toggle_auto_flip",
+                        onCheckedChange = { viewModel.setAutoFlipPvp(it) }
+                    )
+                }
+            }
+
+            // 2. Lightweight Google Play Update Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                        Text(
+                            "آپدیت کم‌حجم گوگل پلی (In-App Update)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        "پشتیبانی از به‌روزرسانی تفاضلی (دلتا) در پس‌زمینه از طریق Google Play Core برای مصرف حداقل اینترنت.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    when (val upd = playUpdateState) {
+                        PlayUpdateUiState.Idle -> Unit
+                        PlayUpdateUiState.Checking -> {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text("در حال بررسی نسخه جدید در گوگل پلی...", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        PlayUpdateUiState.UpToDate -> {
+                            Text(
+                                "شما از آخرین نسخه شطرنج جنگی استفاده می‌کنید.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                        is PlayUpdateUiState.UpdateAvailable -> {
+                            Text(
+                                "نسخه جدید (Build ${upd.availableVersionCode}) با حجم بهینه آماده دریافت است.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Button(
+                                onClick = { viewModel.launchPlayUpdate(upd.info, playUpdateLauncher) },
+                                modifier = Modifier.testTag("start_play_update_button")
+                            ) {
+                                Text("شروع دانلود کم‌حجم")
+                            }
+                        }
+                        is PlayUpdateUiState.Downloading -> {
+                            LinearProgressIndicator(
+                                progress = { upd.progressPercent / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("در حال دریافت آپدیت: ${upd.progressPercent}%", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        PlayUpdateUiState.ReadyToInstall -> {
+                            Button(
+                                onClick = { viewModel.completePlayUpdate() },
+                                modifier = Modifier.testTag("complete_play_update_button")
+                            ) {
+                                Text(stringResource(R.string.action_install_play_update))
+                            }
+                        }
+                        is PlayUpdateUiState.Unavailable -> {
+                            Text(
+                                upd.reason,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { viewModel.checkPlayUpdates() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("check_play_update_button")
+                    ) {
+                        Text(stringResource(R.string.action_check_play_update))
+                    }
+                }
+            }
+
+            // 3. Optional Google Sign-In & Firebase Firestore Cloud Sync (NO mandatory login)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (currentUser != null) Icons.Filled.CloudSync else Icons.Filled.CloudOff,
+                            contentDescription = null,
+                            tint = if (currentUser != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            "ذخیره‌سازی ابری فایربیس (کاملاً اختیاری)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Text(
+                        "بازی آفلاین و هوش مصنوعی جمنای بدون ورود به حساب کار می‌کنند. در صورت تمایل می‌توانید آمار محلی خود را در Firestore ذخیره کنید:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("برد: ${localStats.wins}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                            Text("باخت: ${localStats.losses}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                            Text("تساوی: ${localStats.draws}", style = MaterialTheme.typography.labelLarge)
+                            Text("امتیاز: ${localStats.rating}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
+                    if (currentUser == null) {
+                        Button(
+                            onClick = { viewModel.signInWithGoogleOptional(context) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("optional_google_signin_button")
+                        ) {
+                            Text(stringResource(R.string.action_sign_in_google))
+                        }
+                    } else {
+                        Text(
+                            text = "متصل به عنوان: ${cloudProfile?.commanderName ?: currentUser?.displayName ?: "فرمانده آلفا"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { viewModel.syncNowManually() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sync_cloud_now_button")
+                            ) {
+                                Text("همگام‌سازی")
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.signOutCloud(context) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("cloud_signout_button")
+                            ) {
+                                Text(stringResource(R.string.action_sign_out))
+                            }
+                        }
+
+                        when (val matchesState = cloudMatchesState) {
+                            CloudMatchesUiState.SignedOut -> Unit
+                            CloudMatchesUiState.Loading -> {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                            is CloudMatchesUiState.Error -> {
+                                Text(
+                                    text = matchesState.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            is CloudMatchesUiState.Success -> {
+                                if (matchesState.matches.isNotEmpty()) {
+                                    Text(
+                                        "آخرین نبردهای ذخیره‌شده در ابر:",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                    matchesState.matches.take(3).forEach { rec ->
+                                        Text(
+                                            "• ${rec.mode} | ${rec.outcome} | ${rec.moveCount} حرکت",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!cloudSyncStatus.isNullOrBlank()) {
+                        Text(
+                            text = cloudSyncStatus.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}

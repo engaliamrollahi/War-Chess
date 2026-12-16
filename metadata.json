@@ -1,0 +1,6 @@
+{
+  "name": "شطرنج جنگی",
+  "description": "بازی شطرنج جنگی سه‌بعدی با مهره‌های مجهز به سلاح‌های مدرن، هوش مصنوعی آفلاین و آنلاین جمنای و همگام‌سازی فایربیس",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

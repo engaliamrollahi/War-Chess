@@ -1,0 +1,239 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MilitaryTech
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ai.GeminiTacticalRepository
+import com.example.data.CloudSyncRepository
+import com.example.data.LocalPreferencesRepository
+import com.example.data.PlayUpdateManager
+import com.example.data.PlayUpdateUiState
+import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.BattleScreen
+import com.example.ui.screens.GuideScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.WarChessTheme
+import com.example.ui.viewmodel.WarChessViewModel
+
+private enum class WarChessTab(
+    val titleRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+) {
+    BATTLE(R.string.tab_battle, Icons.Filled.MilitaryTech, Icons.Outlined.MilitaryTech, "nav_battle"),
+    GUIDE(R.string.tab_guide, Icons.Filled.MenuBook, Icons.Outlined.MenuBook, "nav_guide"),
+    SETTINGS(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings"),
+    ABOUT(R.string.tab_about, Icons.Filled.Info, Icons.Outlined.Info, "nav_about")
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure App Check with launch intent before UI, ViewModels, or Firebase operations.
+        configureAppCheck(this, intent)
+
+        enableEdgeToEdge()
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                WarChessTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        WarChessApp()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WarChessApp() {
+    val vm: WarChessViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                WarChessViewModel(
+                    localPrefs = LocalPreferencesRepository(app),
+                    cloudSync = CloudSyncRepository(app),
+                    geminiRepo = GeminiTacticalRepository(),
+                    playUpdateManager = PlayUpdateManager(app)
+                )
+            }
+        }
+    )
+
+    var currentTab by rememberSaveable { mutableStateOf(WarChessTab.BATTLE) }
+    val playUpdateState by vm.playUpdateState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val playUpdateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { /* Flexible update handles completion via InstallStateUpdatedListener */ }
+
+    LaunchedEffect(playUpdateState) {
+        if (playUpdateState is PlayUpdateUiState.ReadyToInstall) {
+            val result = snackbarHostState.showSnackbar(
+                message = "آپدیت کم‌حجم گوگل پلی آماده نصب است.",
+                actionLabel = "نصب"
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                vm.completePlayUpdate()
+            }
+        }
+    }
+
+    if (currentTab != WarChessTab.BATTLE) {
+        BackHandler { currentTab = WarChessTab.BATTLE }
+    }
+
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 680.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(snackbarData = data)
+                }
+            },
+            topBar = {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        titleContentColor = MaterialTheme.colorScheme.primary
+                    )
+                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        WarChessTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                modifier = Modifier.testTag(tab.testTag),
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.titleRes)
+                                    )
+                                },
+                                label = { Text(stringResource(tab.titleRes)) }
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        WarChessTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                modifier = Modifier.testTag(tab.testTag),
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.titleRes)
+                                    )
+                                },
+                                label = { Text(stringResource(tab.titleRes)) }
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (currentTab) {
+                        WarChessTab.BATTLE -> BattleScreen(viewModel = vm)
+                        WarChessTab.GUIDE -> GuideScreen()
+                        WarChessTab.SETTINGS -> SettingsScreen(
+                            viewModel = vm,
+                            playUpdateLauncher = playUpdateLauncher
+                        )
+                        WarChessTab.ABOUT -> AboutScreen()
+                    }
+                }
+            }
+        }
+    }
+}

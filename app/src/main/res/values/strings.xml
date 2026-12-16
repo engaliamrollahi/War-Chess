@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">شطرنج جنگی</string>
+    <string name="tab_battle">نبرد</string>
+    <string name="tab_guide">راهنما</string>
+    <string name="tab_settings">تنظیمات</string>
+    <string name="tab_about">درباره</string>
+    <string name="mode_offline_ai">هوش مصنوعی آفلاین</string>
+    <string name="mode_gemini_ai">جمنای آنلاین</string>
+    <string name="mode_local_pvp">دونفره آفلاین</string>
+    <string name="difficulty_recruit">سرباز صفر</string>
+    <string name="difficulty_tactical">افسر تاکتیکی</string>
+    <string name="difficulty_general">ژنرال</string>
+    <string name="action_new_game">نبرد جدید</string>
+    <string name="action_undo">بازگشت حرکت</string>
+    <string name="action_flip_board">چرخش میدان</string>
+    <string name="action_gemini_advisor">مشاور تاکتیکی جمنای</string>
+    <string name="action_sign_in_google">ورود اختیاری با گوگل</string>
+    <string name="action_sign_out">خروج از حساب ابری</string>
+    <string name="action_check_play_update">بررسی آپدیت کم‌حجم گوگل پلی</string>
+    <string name="action_install_play_update">نصب و راه‌اندازی مجدد</string>
+    <string name="cd_hero_banner">نمای سه بعدی نبرد شطرنج جنگی</string>
+    <string name="cd_board_3d">صفحه سه بعدی شطرنج جنگی با مهره های مسلح</string>
+</resources>
