@@ -69,4 +69,52 @@ class WarChessEngineTest {
             assertTrue(WarChessEngine.getLegalMoves(eState).isNotEmpty())
         }
     }
+
+    @Test
+    fun armyCatalogFiltersAndDomainLocksWorkCorrectly() {
+        val ww2Germany = com.example.chess.FactionCustomization(
+            colorPreset = com.example.chess.FactionColorPreset.BLACK,
+            mode = com.example.chess.ArmyMode.BY_WAR,
+            war = com.example.chess.HistoricalWar.WWII,
+            warFaction = com.example.chess.WarFaction.GERMANY,
+            activeCategory = com.example.chess.UnitCategory.ARMORED
+        )
+        val germTanks = com.example.chess.MilitaryArsenalCatalog.filterUnits(ww2Germany)
+        assertTrue(germTanks.isNotEmpty())
+        assertTrue(germTanks.all { it.warFaction == com.example.chess.WarFaction.GERMANY })
+
+        val codAircraft = com.example.chess.FactionCustomization(
+            colorPreset = com.example.chess.FactionColorPreset.BLUE,
+            mode = com.example.chess.ArmyMode.BY_GAME,
+            game = com.example.chess.GameFranchise.CALL_OF_DUTY,
+            activeCategory = com.example.chess.UnitCategory.AIRCRAFT
+        )
+        val codJets = com.example.chess.MilitaryArsenalCatalog.filterUnits(codAircraft)
+        assertTrue(codJets.isNotEmpty())
+        assertTrue(codJets.all { it.game == com.example.chess.GameFranchise.CALL_OF_DUTY })
+
+        // Aircraft over Forest must lock to HIGH_ALTITUDE_AIR over FOREST
+        val airOverForest = com.example.chess.MilitaryArsenalCatalog.resolveEnvironment(
+            preferred = com.example.chess.BattleEnvironment.FOREST,
+            alpha = codAircraft,
+            omega = ww2Germany
+        )
+        assertEquals(com.example.chess.DomainLockState.HIGH_ALTITUDE_AIR, airOverForest.domainLock)
+        assertEquals(com.example.chess.BattleEnvironment.FOREST, airOverForest.environment)
+
+        // Ship on any side must lock to SEA
+        val iranShip = com.example.chess.FactionCustomization(
+            colorPreset = com.example.chess.FactionColorPreset.GREEN,
+            mode = com.example.chess.ArmyMode.BY_COUNTRY,
+            country = com.example.chess.ArmyCountry.IRAN,
+            activeCategory = com.example.chess.UnitCategory.SHIP
+        )
+        val seaLocked = com.example.chess.MilitaryArsenalCatalog.resolveEnvironment(
+            preferred = com.example.chess.BattleEnvironment.DESERT,
+            alpha = iranShip,
+            omega = ww2Germany
+        )
+        assertEquals(com.example.chess.DomainLockState.SEA_LOCKED, seaLocked.domainLock)
+        assertEquals(com.example.chess.BattleEnvironment.SEA, seaLocked.environment)
+    }
 }

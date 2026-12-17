@@ -10,19 +10,32 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.AdvisorStreamState
 import com.example.ai.GeminiTacticalRepository
 import com.example.chess.AiDifficulty
+import com.example.chess.ArmyCountry
+import com.example.chess.ArmyMode
+import com.example.chess.BattleEnvironment
 import com.example.chess.BoardTheme
 import com.example.chess.BoardViewMode
 import com.example.chess.ChessMove
 import com.example.chess.CombatEffect
 import com.example.chess.EndgameScenario
+import com.example.chess.FactionColorPreset
+import com.example.chess.FactionCustomization
 import com.example.chess.GameBoardState
+import com.example.chess.GameFranchise
 import com.example.chess.GameMode
 import com.example.chess.GameOutcome
+import com.example.chess.HistoricalWar
+import com.example.chess.MilitaryArsenalCatalog
+import com.example.chess.MilitaryUnitSpec
 import com.example.chess.OfflineTacticalAi
 import com.example.chess.PieceColor
+import com.example.chess.PieceType
+import com.example.chess.ResolvedBattleEnvironment
 import com.example.chess.Square
 import com.example.chess.TimeControlMode
+import com.example.chess.UnitCategory
 import com.example.chess.WarChessEngine
+import com.example.chess.WarFaction
 import com.example.data.CloudBattleRecord
 import com.example.data.CloudCommanderProfile
 import com.example.data.CloudSyncRepository
@@ -125,6 +138,24 @@ class WarChessViewModel(
     val localStats: StateFlow<LocalCommanderStats> = localPrefs.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), LocalCommanderStats())
 
+    val resolvedEnvironment: StateFlow<ResolvedBattleEnvironment> = localStats
+        .map { stats ->
+            MilitaryArsenalCatalog.resolveEnvironment(
+                preferred = stats.battleEnvironment,
+                alpha = stats.alphaLoadout,
+                omega = stats.omegaLoadout
+            )
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000L),
+            MilitaryArsenalCatalog.resolveEnvironment(
+                preferred = BattleEnvironment.DESERT,
+                alpha = FactionCustomization(FactionColorPreset.BLUE),
+                omega = FactionCustomization(FactionColorPreset.RED)
+            )
+        )
+
     val currentUser: StateFlow<FirebaseUser?> = auth.authStateFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), auth.currentUser)
 
@@ -225,6 +256,108 @@ class WarChessViewModel(
 
     fun setAutoFlipPvp(enabled: Boolean) {
         viewModelScope.launch { localPrefs.setAutoFlipPvp(enabled) }
+    }
+
+    fun setBattleEnvironment(env: BattleEnvironment) {
+        viewModelScope.launch { localPrefs.setBattleEnvironment(env) }
+    }
+
+    private fun currentLoadout(side: PieceColor): FactionCustomization =
+        if (side == PieceColor.ALPHA) localStats.value.alphaLoadout else localStats.value.omegaLoadout
+
+    private fun saveLoadout(side: PieceColor, loadout: FactionCustomization) {
+        viewModelScope.launch {
+            if (side == PieceColor.ALPHA) {
+                localPrefs.setAlphaLoadout(loadout)
+            } else {
+                localPrefs.setOmegaLoadout(loadout)
+            }
+        }
+    }
+
+    private fun normalizeAndApplyCategory(
+        base: FactionCustomization,
+        desiredCategory: UnitCategory = base.activeCategory,
+        resetPieceOverrides: Boolean = true
+    ): FactionCustomization {
+        val available = MilitaryArsenalCatalog.availableCategoriesFor(base)
+        val safeCat = if (desiredCategory in available) {
+            desiredCategory
+        } else {
+            available.firstOrNull() ?: UnitCategory.INFANTRY
+        }
+        val unitsMap = if (resetPieceOverrides) {
+            val matching = MilitaryArsenalCatalog.filterUnits(base, safeCat)
+            if (matching.isEmpty()) {
+                emptyMap()
+            } else {
+                PieceType.entries.associateWith { pt ->
+                    (matching.firstOrNull { it.suggestedRole == pt } ?: matching.first()).id
+                }
+            }
+        } else {
+            base.unitIdsByPiece
+        }
+        return base.copy(activeCategory = safeCat, unitIdsByPiece = unitsMap)
+    }
+
+    fun updateFactionColor(side: PieceColor, preset: FactionColorPreset) {
+        val updated = currentLoadout(side).copy(colorPreset = preset)
+        saveLoadout(side, updated)
+    }
+
+    fun updateFactionMode(side: PieceColor, mode: ArmyMode) {
+        val updated = normalizeAndApplyCategory(currentLoadout(side).copy(mode = mode))
+        saveLoadout(side, updated)
+    }
+
+    fun updateFactionCountry(side: PieceColor, country: ArmyCountry) {
+        val updated = normalizeAndApplyCategory(currentLoadout(side).copy(country = country))
+        saveLoadout(side, updated)
+    }
+
+    fun updateFactionWar(side: PieceColor, war: HistoricalWar) {
+        val defaultFaction = war.factions.first()
+        val updated = normalizeAndApplyCategory(
+            currentLoadout(side).copy(war = war, warFaction = defaultFaction)
+        )
+        saveLoadout(side, updated)
+    }
+
+    fun updateFactionWarFaction(side: PieceColor, faction: WarFaction) {
+        val updated = normalizeAndApplyCategory(currentLoadout(side).copy(warFaction = faction))
+        saveLoadout(side, updated)
+    }
+
+    fun updateFactionGame(side: PieceColor, game: GameFranchise) {
+        val updated = normalizeAndApplyCategory(currentLoadout(side).copy(game = game))
+        saveLoadout(side, updated)
+    }
+
+    fun updateFactionCategory(side: PieceColor, category: UnitCategory) {
+        val cur = currentLoadout(side)
+        val available = MilitaryArsenalCatalog.availableCategoriesFor(cur)
+        if (category !in available) return
+        val updated = normalizeAndApplyCategory(cur, desiredCategory = category, resetPieceOverrides = true)
+        saveLoadout(side, updated)
+    }
+
+    fun equipUnitForSide(side: PieceColor, targetPiece: PieceType?, spec: MilitaryUnitSpec) {
+        val cur = currentLoadout(side)
+        val nextMap = if (targetPiece == null) {
+            PieceType.entries.associateWith { spec.id }
+        } else {
+            cur.unitIdsByPiece + (targetPiece to spec.id)
+        }
+        saveLoadout(
+            side,
+            cur.copy(activeCategory = spec.category, unitIdsByPiece = nextMap)
+        )
+    }
+
+    fun resetSideLoadout(side: PieceColor) {
+        val defaultColor = if (side == PieceColor.ALPHA) FactionColorPreset.BLUE else FactionColorPreset.RED
+        saveLoadout(side, FactionCustomization(colorPreset = defaultColor))
     }
 
     fun toggleBoardFlip() {

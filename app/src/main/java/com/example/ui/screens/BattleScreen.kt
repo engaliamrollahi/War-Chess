@@ -82,14 +82,16 @@ import com.example.ai.AdvisorStreamState
 import com.example.chess.BoardViewMode
 import com.example.chess.ChessMove
 import com.example.chess.ChessPiece
+import com.example.chess.DomainLockState
 import com.example.chess.GameMode
 import com.example.chess.GameOutcome
+import com.example.chess.MilitaryArsenalCatalog
 import com.example.chess.PieceColor
 import com.example.chess.PieceType
 import com.example.chess.TimeControlMode
 import com.example.ui.board.WarChessBoard2D
 import com.example.ui.board.WarChessBoard3D
-import com.example.ui.board.piece2dDrawableRes
+import com.example.ui.board.unitCategoryDrawableRes
 import com.example.ui.theme.ChessGreen
 import com.example.ui.theme.OmegaCrimson
 import com.example.ui.viewmodel.WarChessViewModel
@@ -116,6 +118,7 @@ fun BattleScreen(
     val combatEffect by viewModel.combatEffect.collectAsStateWithLifecycle()
     val advisorState by viewModel.advisorState.collectAsStateWithLifecycle()
     val localStats by viewModel.localStats.collectAsStateWithLifecycle()
+    val resolvedEnvironment by viewModel.resolvedEnvironment.collectAsStateWithLifecycle()
 
     val haptics = LocalHapticFeedback.current
     var showAdvisorSheet by remember { mutableStateOf(false) }
@@ -132,6 +135,10 @@ fun BattleScreen(
     val lastMove = boardState.moveHistory.lastOrNull()
     val selectedPiece = selectedSquare?.let { boardState.board[it.index] }
     val viewMode = localStats.boardViewMode
+    val alphaLoadout = localStats.alphaLoadout
+    val omegaLoadout = localStats.omegaLoadout
+    val alphaColor = alphaLoadout.colorPreset.primaryColor()
+    val omegaColor = omegaLoadout.colorPreset.primaryColor()
 
     Column(
         modifier = modifier
@@ -228,18 +235,26 @@ fun BattleScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val omegaKingCategory = omegaLoadout.effectiveCategoryFor(
+                            PieceType.KING,
+                            MilitaryArsenalCatalog.allUnits
+                        )
                         Surface(
-                            color = MaterialTheme.colorScheme.surface,
+                            color = omegaColor.copy(alpha = 0.2f),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 1.5.dp,
-                                if (boardState.turn == PieceColor.OMEGA) OmegaCrimson else MaterialTheme.colorScheme.outline
+                                if (boardState.turn == PieceColor.OMEGA) omegaColor else MaterialTheme.colorScheme.outline
                             ),
                             modifier = Modifier.size(46.dp)
                         ) {
                             Image(
                                 painter = painterResource(
-                                    id = piece2dDrawableRes(ChessPiece(PieceType.KING, PieceColor.OMEGA))
+                                    id = unitCategoryDrawableRes(
+                                        omegaKingCategory,
+                                        ChessPiece(PieceType.KING, PieceColor.OMEGA),
+                                        is3d = false
+                                    )
                                 ),
                                 contentDescription = "فرمانده امگا",
                                 contentScale = ContentScale.Fit,
@@ -258,9 +273,9 @@ fun BattleScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 val turnColor = if (boardState.turn == PieceColor.ALPHA) {
-                                    ChessGreen
+                                    alphaColor
                                 } else {
-                                    OmegaCrimson
+                                    omegaColor
                                 }
                                 Box(
                                     modifier = Modifier
@@ -292,14 +307,26 @@ fun BattleScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
                             ) {
+                                val selectedUnitSpec = selectedPiece?.let { piece ->
+                                    val loadout = if (piece.color == PieceColor.ALPHA) alphaLoadout else omegaLoadout
+                                    loadout.unitSpecFor(piece.type, MilitaryArsenalCatalog.allUnits)
+                                }
+                                val envTag = when (resolvedEnvironment.domainLock) {
+                                    DomainLockState.SEA_LOCKED -> "نبرد دریایی (${resolvedEnvironment.environment.persianLabel})"
+                                    DomainLockState.HIGH_ALTITUDE_AIR -> "نبرد هوایی • فراز ${resolvedEnvironment.environment.persianLabel}"
+                                    DomainLockState.GROUND -> "میدان ${resolvedEnvironment.environment.persianLabel}"
+                                }
                                 val dialogueText = when {
                                     !timeoutBanner.isNullOrBlank() -> timeoutBanner.orEmpty()
                                     !aiStatusBanner.isNullOrBlank() -> aiStatusBanner.orEmpty()
-                                    selectedPiece != null -> "${selectedPiece.type.persianName}: مسلح به ${selectedPiece.type.weaponName}"
+                                    selectedPiece != null -> {
+                                        val unitName = selectedUnitSpec?.name ?: selectedPiece.type.weaponName
+                                        "${selectedPiece.type.persianName}: $unitName"
+                                    }
                                     boardState.isInCheck && boardState.outcome == GameOutcome.ONGOING -> "کیش! فرمانده کل زیر آتش مستقیم است!"
                                     aiThinking -> "در حال محاسبه خطوط آتش و شلیک..."
-                                    boardState.turn == PieceColor.ALPHA -> "فرمانده، یگان خود را برای پیشروی انتخاب کنید."
-                                    else -> "آرایش دفاعی آماده است..."
+                                    boardState.turn == PieceColor.ALPHA -> "$envTag — یگان خود را برای حرکت انتخاب کنید."
+                                    else -> "$envTag — آرایش دفاعی آماده است..."
                                 }
                                 Text(
                                     text = dialogueText,
@@ -472,6 +499,9 @@ fun BattleScreen(
                         contentDescriptionText = stringResource(R.string.cd_board_3d),
                         onSquareTapped = { sq -> viewModel.onSquareTapped(sq) },
                         boardTheme = localStats.boardTheme,
+                        alphaLoadout = alphaLoadout,
+                        omegaLoadout = omegaLoadout,
+                        resolvedEnvironment = resolvedEnvironment,
                         modifier = Modifier.testTag("warchess_board_3d")
                     )
                 }
@@ -495,6 +525,9 @@ fun BattleScreen(
                         contentDescriptionText = stringResource(R.string.cd_board_2d),
                         onSquareTapped = { sq -> viewModel.onSquareTapped(sq) },
                         boardTheme = localStats.boardTheme,
+                        alphaLoadout = alphaLoadout,
+                        omegaLoadout = omegaLoadout,
+                        resolvedEnvironment = resolvedEnvironment,
                         modifier = Modifier
                             .aspectRatio(1f)
                             .testTag("warchess_board_2d")

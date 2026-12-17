@@ -73,10 +73,12 @@ import com.example.chess.PieceColor
 import com.example.chess.PieceType
 import com.example.chess.Square
 import com.example.chess.TacticalTrainingCatalog
+import com.example.chess.UnitCategory
 import com.example.chess.WarChessEngine
 import com.example.ui.board.Unit3DPreviewCanvas
 import com.example.ui.board.WarChessBoard2D
 import com.example.ui.board.piece2dDrawableRes
+import com.example.ui.board.unitCategoryDrawableRes
 import com.example.ui.theme.ChessGreen
 import com.example.ui.theme.OmegaCrimson
 import com.example.ui.theme.RoyalGold
@@ -596,7 +598,68 @@ private fun UnitsAndRulesGuideSection() {
             }
         }
 
-        Text(
+            Text(
+                text = "۵ دسته ادوات و مهره‌های قابل شخصی‌سازی",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+
+            UnitCategory.entries.forEach { category ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.background,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(
+                                    id = unitCategoryDrawableRes(
+                                        category,
+                                        ChessPiece(PieceType.ROOK, PieceColor.ALPHA),
+                                        is3d = true
+                                    )
+                                ),
+                                contentDescription = category.persianLabel,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(4.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = category.persianLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = when (category) {
+                                    UnitCategory.INFANTRY -> "نیروهای پیاده مسلح با قابلیت نمایش ۳D و ۲D و سفارشی‌سازی بر اساس کشور، جنگ و بازی."
+                                    UnitCategory.ARMORED -> "تانک‌ها و نفربرهای سنگین نبردهای زمینی در صحرا، جنگل و ساحل."
+                                    UnitCategory.HELICOPTER -> "بالگردهای تهاجمی؛ با انتخاب این رده زمین نبرد به‌طور خودکار به ارتفاع بالا و فراز درختان قفل می‌شود."
+                                    UnitCategory.AIRCRAFT -> "جنگنده‌ها و بمب‌افکن‌ها با پرواز در ارتفاع بالا بالای ابرها و تاج جنگل."
+                                    UnitCategory.SHIP -> "ناوشکن‌ها و نبردناوهای اقیانوسی؛ با انتخاب کشتی زمینه بازی به‌طور خودکار روی دریا قفل می‌شود."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
             text = "قابلیت‌ها و قوانین ویژه",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
@@ -604,8 +667,13 @@ private fun UnitsAndRulesGuideSection() {
 
         GuideRuleCard(
             icon = Icons.Filled.ViewInAr,
-            title = "دو نمای زمین بازی (3D و 2D) + سه تم رنگی",
-            body = "در صفحه نبرد می‌توانید بین میدان سه‌بعدی دره‌ای همراه با مینی‌مپ و صفحه دوبعدی سنگی/سبز/چوب گردو جابه‌جا شوید."
+            title = "شخصی‌سازی کامل دو طرف، رنگ‌ها و زمینه نبرد",
+            body = "در تب تنظیمات می‌توانید رنگ، دسته مهره (پیاده، خودرو زرهی، هلیکوپتر، هواپیما، کشتی) و فیلترهای پیش‌فرض، کشورها (ایران، روسیه، آمریکا، چین)، جنگ‌های تاریخی با تفکیک کشورها (WWI، WWII، ایران و عراق) و بازی‌های Call of Duty و Battlefield را برای هر دو طرف سفید و مشکی تعیین کنید."
+        )
+        GuideRuleCard(
+            icon = Icons.Filled.Security,
+            title = "قفل هوشمند زمینه (دریا و ارتفاع بالا)",
+            body = "با تجهیز کشتی، زمین نبرد روی دریا قفل می‌شود و در حضور هواپیما یا هلیکوپتر، میدان در ارتفاع بالا (مثلاً بالای درختان جنگل و ابرها) نمایش داده می‌شود."
         )
         GuideRuleCard(
             icon = Icons.Filled.Timer,
@@ -621,11 +689,6 @@ private fun UnitsAndRulesGuideSection() {
             icon = Icons.Filled.AutoAwesome,
             title = "هوش مصنوعی آفلاین + جمنای آنلاین",
             body = "موتور Alpha-Beta برای بازی بدون اینترنت و Gemini 4 Hydrogen (با پشتیبان Gemini 3.5 Flash Lite) برای حریف آنلاین و مشاور فارسی فعال است."
-        )
-        GuideRuleCard(
-            icon = Icons.Filled.Security,
-            title = "قوانین رسمی شطرنج و ارتقای سلاح",
-            body = "قلعه کوچک و بزرگ، آن‌پاسان، قانون ۵۰ حرکت و ارتقای سرباز پیاده‌نظام به سلاح‌های سنگین‌تر به‌صورت کامل پشتیبانی می‌شوند."
         )
         GuideRuleCard(
             icon = Icons.Filled.CloudDone,

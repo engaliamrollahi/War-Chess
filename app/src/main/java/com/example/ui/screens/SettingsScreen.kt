@@ -73,6 +73,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val localStats by viewModel.localStats.collectAsStateWithLifecycle()
+    val resolvedEnvironment by viewModel.resolvedEnvironment.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val cloudProfile by viewModel.cloudProfile.collectAsStateWithLifecycle()
     val cloudMatchesState by viewModel.cloudMatchesState.collectAsStateWithLifecycle()
@@ -94,9 +95,17 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "تنظیمات و تم میدان نبرد",
+                text = "تنظیمات و شخصی‌سازی ارتش و میدان",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
+            )
+
+            ArmyCustomizationSection(
+                viewModel = viewModel,
+                alphaLoadout = localStats.alphaLoadout,
+                omegaLoadout = localStats.omegaLoadout,
+                preferredEnvironment = localStats.battleEnvironment,
+                resolvedEnvironment = resolvedEnvironment
             )
 
             // 1. Board Theme Selector (Chess.com Theme option)

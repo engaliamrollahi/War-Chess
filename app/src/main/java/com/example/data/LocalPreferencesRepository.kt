@@ -10,10 +10,20 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.chess.AiDifficulty
+import com.example.chess.ArmyCountry
+import com.example.chess.ArmyMode
+import com.example.chess.BattleEnvironment
 import com.example.chess.BoardTheme
 import com.example.chess.BoardViewMode
+import com.example.chess.FactionColorPreset
+import com.example.chess.FactionCustomization
+import com.example.chess.GameFranchise
 import com.example.chess.GameMode
+import com.example.chess.HistoricalWar
+import com.example.chess.PieceType
 import com.example.chess.TimeControlMode
+import com.example.chess.UnitCategory
+import com.example.chess.WarFaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -31,6 +41,9 @@ data class LocalCommanderStats(
     val combatVfxEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val autoFlipInPvp: Boolean = false,
+    val battleEnvironment: BattleEnvironment = BattleEnvironment.DESERT,
+    val alphaLoadout: FactionCustomization = FactionCustomization(colorPreset = FactionColorPreset.BLUE),
+    val omegaLoadout: FactionCustomization = FactionCustomization(colorPreset = FactionColorPreset.RED),
     val wins: Int = 0,
     val losses: Int = 0,
     val draws: Int = 0,
@@ -58,6 +71,26 @@ class LocalPreferencesRepository(private val context: Context) {
         val COMBAT_VFX = booleanPreferencesKey("combat_vfx")
         val HAPTICS = booleanPreferencesKey("haptics")
         val AUTO_FLIP_PVP = booleanPreferencesKey("auto_flip_pvp")
+        val BATTLE_ENV = stringPreferencesKey("battle_environment")
+
+        val ALPHA_COLOR = stringPreferencesKey("alpha_color")
+        val ALPHA_MODE = stringPreferencesKey("alpha_mode")
+        val ALPHA_COUNTRY = stringPreferencesKey("alpha_country")
+        val ALPHA_WAR = stringPreferencesKey("alpha_war")
+        val ALPHA_WAR_FACTION = stringPreferencesKey("alpha_war_faction")
+        val ALPHA_GAME = stringPreferencesKey("alpha_game")
+        val ALPHA_CATEGORY = stringPreferencesKey("alpha_category")
+        val ALPHA_UNITS = stringPreferencesKey("alpha_units")
+
+        val OMEGA_COLOR = stringPreferencesKey("omega_color")
+        val OMEGA_MODE = stringPreferencesKey("omega_mode")
+        val OMEGA_COUNTRY = stringPreferencesKey("omega_country")
+        val OMEGA_WAR = stringPreferencesKey("omega_war")
+        val OMEGA_WAR_FACTION = stringPreferencesKey("omega_war_faction")
+        val OMEGA_GAME = stringPreferencesKey("omega_game")
+        val OMEGA_CATEGORY = stringPreferencesKey("omega_category")
+        val OMEGA_UNITS = stringPreferencesKey("omega_units")
+
         val WINS = intPreferencesKey("wins")
         val LOSSES = intPreferencesKey("losses")
         val DRAWS = intPreferencesKey("draws")
@@ -72,6 +105,16 @@ class LocalPreferencesRepository(private val context: Context) {
     }
 
     val settingsFlow: Flow<LocalCommanderStats> = dataStore.data.map { prefs ->
+        val alphaWar = HistoricalWar.fromStorage(prefs[Keys.ALPHA_WAR])
+        val alphaFaction = WarFaction.fromStorage(prefs[Keys.ALPHA_WAR_FACTION])
+            ?.takeIf { it in alphaWar.factions }
+            ?: alphaWar.factions.first()
+
+        val omegaWar = HistoricalWar.fromStorage(prefs[Keys.OMEGA_WAR])
+        val omegaFaction = WarFaction.fromStorage(prefs[Keys.OMEGA_WAR_FACTION])
+            ?.takeIf { it in omegaWar.factions }
+            ?: omegaWar.factions.first()
+
         LocalCommanderStats(
             defaultMode = GameMode.fromFirestore(prefs[Keys.DEFAULT_MODE]),
             difficulty = AiDifficulty.fromFirestore(prefs[Keys.DIFFICULTY]),
@@ -82,6 +125,27 @@ class LocalPreferencesRepository(private val context: Context) {
             combatVfxEnabled = prefs[Keys.COMBAT_VFX] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
             autoFlipInPvp = prefs[Keys.AUTO_FLIP_PVP] ?: false,
+            battleEnvironment = BattleEnvironment.fromStorage(prefs[Keys.BATTLE_ENV]),
+            alphaLoadout = FactionCustomization(
+                colorPreset = FactionColorPreset.fromStorage(prefs[Keys.ALPHA_COLOR], FactionColorPreset.BLUE),
+                mode = ArmyMode.fromStorage(prefs[Keys.ALPHA_MODE]),
+                country = ArmyCountry.fromStorage(prefs[Keys.ALPHA_COUNTRY]),
+                war = alphaWar,
+                warFaction = alphaFaction,
+                game = GameFranchise.fromStorage(prefs[Keys.ALPHA_GAME]),
+                activeCategory = UnitCategory.fromStorage(prefs[Keys.ALPHA_CATEGORY]),
+                unitIdsByPiece = decodeUnitMap(prefs[Keys.ALPHA_UNITS])
+            ),
+            omegaLoadout = FactionCustomization(
+                colorPreset = FactionColorPreset.fromStorage(prefs[Keys.OMEGA_COLOR], FactionColorPreset.RED),
+                mode = ArmyMode.fromStorage(prefs[Keys.OMEGA_MODE]),
+                country = ArmyCountry.fromStorage(prefs[Keys.OMEGA_COUNTRY]),
+                war = omegaWar,
+                warFaction = omegaFaction,
+                game = GameFranchise.fromStorage(prefs[Keys.OMEGA_GAME]),
+                activeCategory = UnitCategory.fromStorage(prefs[Keys.OMEGA_CATEGORY]),
+                unitIdsByPiece = decodeUnitMap(prefs[Keys.OMEGA_UNITS])
+            ),
             wins = prefs[Keys.WINS] ?: 0,
             losses = prefs[Keys.LOSSES] ?: 0,
             draws = prefs[Keys.DRAWS] ?: 0,
@@ -130,6 +194,54 @@ class LocalPreferencesRepository(private val context: Context) {
 
     suspend fun setAutoFlipPvp(enabled: Boolean) {
         dataStore.edit { it[Keys.AUTO_FLIP_PVP] = enabled }
+    }
+
+    suspend fun setBattleEnvironment(env: BattleEnvironment) {
+        dataStore.edit { it[Keys.BATTLE_ENV] = env.name }
+    }
+
+    suspend fun setAlphaLoadout(loadout: FactionCustomization) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ALPHA_COLOR] = loadout.colorPreset.name
+            prefs[Keys.ALPHA_MODE] = loadout.mode.name
+            prefs[Keys.ALPHA_COUNTRY] = loadout.country.name
+            prefs[Keys.ALPHA_WAR] = loadout.war.name
+            prefs[Keys.ALPHA_WAR_FACTION] = loadout.warFaction.name
+            prefs[Keys.ALPHA_GAME] = loadout.game.name
+            prefs[Keys.ALPHA_CATEGORY] = loadout.activeCategory.name
+            prefs[Keys.ALPHA_UNITS] = encodeUnitMap(loadout.unitIdsByPiece)
+        }
+    }
+
+    suspend fun setOmegaLoadout(loadout: FactionCustomization) {
+        dataStore.edit { prefs ->
+            prefs[Keys.OMEGA_COLOR] = loadout.colorPreset.name
+            prefs[Keys.OMEGA_MODE] = loadout.mode.name
+            prefs[Keys.OMEGA_COUNTRY] = loadout.country.name
+            prefs[Keys.OMEGA_WAR] = loadout.war.name
+            prefs[Keys.OMEGA_WAR_FACTION] = loadout.warFaction.name
+            prefs[Keys.OMEGA_GAME] = loadout.game.name
+            prefs[Keys.OMEGA_CATEGORY] = loadout.activeCategory.name
+            prefs[Keys.OMEGA_UNITS] = encodeUnitMap(loadout.unitIdsByPiece)
+        }
+    }
+
+    private fun encodeUnitMap(map: Map<PieceType, String>): String =
+        map.entries.joinToString(",") { "${it.key.name}=${it.value}" }
+
+    private fun decodeUnitMap(raw: String?): Map<PieceType, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val result = mutableMapOf<PieceType, String>()
+        raw.split(",").forEach { entry ->
+            val parts = entry.split("=", limit = 2)
+            if (parts.size == 2) {
+                val piece = PieceType.entries.firstOrNull { it.name == parts[0] }
+                if (piece != null && parts[1].isNotBlank()) {
+                    result[piece] = parts[1]
+                }
+            }
+        }
+        return result
     }
 
     suspend fun recordMatchResult(outcome: String, timeControl: TimeControlMode = TimeControlMode.NO_LIMIT) {

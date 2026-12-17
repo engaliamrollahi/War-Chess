@@ -2,9 +2,9 @@ package com.example.ui.board
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,8 +35,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -54,14 +56,21 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.chess.BattleEnvironment
 import com.example.chess.BoardTheme
 import com.example.chess.ChessMove
 import com.example.chess.ChessPiece
 import com.example.chess.CombatEffect
+import com.example.chess.DomainLockState
+import com.example.chess.FactionColorPreset
+import com.example.chess.FactionCustomization
 import com.example.chess.GameBoardState
+import com.example.chess.MilitaryArsenalCatalog
 import com.example.chess.PieceColor
 import com.example.chess.PieceType
+import com.example.chess.ResolvedBattleEnvironment
 import com.example.chess.Square
+import com.example.chess.UnitCategory
 import com.example.ui.theme.AlphaCyan
 import com.example.ui.theme.OmegaAmber
 import com.example.ui.theme.OmegaCrimson
@@ -109,6 +118,27 @@ fun piece2dDrawableRes(piece: ChessPiece): Int = when (piece.color) {
     }
 }
 
+fun unitCategoryDrawableRes(
+    category: UnitCategory,
+    piece: ChessPiece,
+    is3d: Boolean
+): Int = when (category) {
+    UnitCategory.INFANTRY -> if (is3d) piece3dDrawableRes(piece) else piece2dDrawableRes(piece)
+    UnitCategory.ARMORED -> R.drawable.unit_veh_armored
+    UnitCategory.HELICOPTER -> R.drawable.unit_veh_heli
+    UnitCategory.AIRCRAFT -> R.drawable.unit_veh_aircraft
+    UnitCategory.SHIP -> R.drawable.unit_veh_ship
+}
+
+fun PieceType.chessGlyph(): String = when (this) {
+    PieceType.KING -> "♔"
+    PieceType.QUEEN -> "♕"
+    PieceType.ROOK -> "♖"
+    PieceType.BISHOP -> "♗"
+    PieceType.KNIGHT -> "♘"
+    PieceType.PAWN -> "♙"
+}
+
 @Composable
 private fun remember3dSpriteMap(): Map<Pair<PieceColor, PieceType>, ImageBitmap> {
     val aPawn = ImageBitmap.imageResource(R.drawable.unit_3d_alpha_pawn)
@@ -138,6 +168,22 @@ private fun remember3dSpriteMap(): Map<Pair<PieceColor, PieceType>, ImageBitmap>
             (PieceColor.OMEGA to PieceType.BISHOP) to oBishop,
             (PieceColor.OMEGA to PieceType.QUEEN) to oQueen,
             (PieceColor.OMEGA to PieceType.KING) to oKing
+        )
+    }
+}
+
+@Composable
+private fun rememberVehicleSpriteMap(): Map<UnitCategory, ImageBitmap> {
+    val armored = ImageBitmap.imageResource(R.drawable.unit_veh_armored)
+    val heli = ImageBitmap.imageResource(R.drawable.unit_veh_heli)
+    val aircraft = ImageBitmap.imageResource(R.drawable.unit_veh_aircraft)
+    val ship = ImageBitmap.imageResource(R.drawable.unit_veh_ship)
+    return remember {
+        mapOf(
+            UnitCategory.ARMORED to armored,
+            UnitCategory.HELICOPTER to heli,
+            UnitCategory.AIRCRAFT to aircraft,
+            UnitCategory.SHIP to ship
         )
     }
 }
@@ -186,10 +232,33 @@ fun WarChessBoard3D(
     contentDescriptionText: String,
     onSquareTapped: (Square) -> Unit,
     modifier: Modifier = Modifier,
-    boardTheme: BoardTheme = BoardTheme.CLASSIC_GREEN
+    boardTheme: BoardTheme = BoardTheme.CLASSIC_GREEN,
+    alphaLoadout: FactionCustomization = FactionCustomization(FactionColorPreset.BLUE),
+    omegaLoadout: FactionCustomization = FactionCustomization(FactionColorPreset.RED),
+    resolvedEnvironment: ResolvedBattleEnvironment = ResolvedBattleEnvironment(
+        environment = BattleEnvironment.DESERT,
+        domainLock = DomainLockState.GROUND,
+        lockReason = null
+    )
 ) {
-    val sprites = remember3dSpriteMap()
-    val arenaBg = ImageBitmap.imageResource(R.drawable.bg_arena_3d)
+    val infantrySprites = remember3dSpriteMap()
+    val vehicleSprites = rememberVehicleSpriteMap()
+
+    val desertBg = ImageBitmap.imageResource(R.drawable.bg_arena_3d)
+    val forestBg = ImageBitmap.imageResource(R.drawable.bg_forest_3d)
+    val skyForestBg = ImageBitmap.imageResource(R.drawable.bg_sky_forest_3d)
+    val beachBg = ImageBitmap.imageResource(R.drawable.bg_beach_3d)
+    val seaBg = ImageBitmap.imageResource(R.drawable.bg_sea_3d)
+
+    val activeBackdrop = when {
+        resolvedEnvironment.domainLock == DomainLockState.SEA_LOCKED ||
+            resolvedEnvironment.environment == BattleEnvironment.SEA -> seaBg
+        resolvedEnvironment.domainLock == DomainLockState.HIGH_ALTITUDE_AIR &&
+            resolvedEnvironment.environment == BattleEnvironment.FOREST -> skyForestBg
+        resolvedEnvironment.environment == BattleEnvironment.FOREST -> forestBg
+        resolvedEnvironment.environment == BattleEnvironment.BEACH -> beachBg
+        else -> desertBg
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "holoPulse")
     val pulse by infiniteTransition.animateFloat(
@@ -216,6 +285,10 @@ fun WarChessBoard3D(
     }
 
     val legalTargets = remember(legalMoves) { legalMoves.associateBy { it.to } }
+    val alphaPrimary = alphaLoadout.colorPreset.primaryColor()
+    val alphaAccent = alphaLoadout.colorPreset.accentColor()
+    val omegaPrimary = omegaLoadout.colorPreset.primaryColor()
+    val omegaAccent = omegaLoadout.colorPreset.accentColor()
 
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(
@@ -236,30 +309,48 @@ fun WarChessBoard3D(
                     }
                 }
         ) {
-            // 1. Scenic 3D Battlefield Arena Backdrop
-            val bgScale = maxOf(size.width / arenaBg.width, size.height / arenaBg.height)
-            val drawnW = (arenaBg.width * bgScale).roundToInt()
-            val drawnH = (arenaBg.height * bgScale).roundToInt()
+            // 1. Environment Battlefield Backdrop (Desert / Forest / Beach / Sea / High-Altitude Air)
+            val bgScale = maxOf(size.width / activeBackdrop.width, size.height / activeBackdrop.height)
+            val drawnW = (activeBackdrop.width * bgScale).roundToInt()
+            val drawnH = (activeBackdrop.height * bgScale).roundToInt()
             val offX = ((size.width - drawnW) * 0.5f).roundToInt()
             val offY = ((size.height - drawnH) * 0.35f).roundToInt()
             drawImage(
-                image = arenaBg,
+                image = activeBackdrop,
                 dstOffset = IntOffset(offX, offY),
                 dstSize = IntSize(drawnW, drawnH)
             )
-            // Subtle atmospheric gradient blend into foreground clearing
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0x22080D17),
-                        Color(0x11080D17),
-                        Color(0x66080D17)
+
+            // High-altitude atmospheric sky & drifting cloud cover when flying above Desert / Beach / Forest
+            if (resolvedEnvironment.domainLock == DomainLockState.HIGH_ALTITUDE_AIR) {
+                drawHighAltitudeCloudsOverlay(
+                    isDedicatedSkyCanopy = resolvedEnvironment.environment == BattleEnvironment.FOREST,
+                    pulse = pulse
+                )
+            } else if (resolvedEnvironment.domainLock == DomainLockState.SEA_LOCKED) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0x2804243D),
+                            Color(0x16073B5E),
+                            Color(0x55031729)
+                        )
                     )
                 )
-            )
+            } else {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0x22080D17),
+                            Color(0x11080D17),
+                            Color(0x66080D17)
+                        )
+                    )
+                )
+            }
 
             val cam = Camera3D(size.width, size.height, cameraTiltDegrees)
-            drawStoneBoardBase3D(cam)
+            drawStoneBoardBase3D(cam, resolvedEnvironment.domainLock)
             drawStoneTiles3D(
                 cam = cam,
                 boardState = boardState,
@@ -268,16 +359,21 @@ fun WarChessBoard3D(
                 lastMove = lastMove,
                 flipped = flipped,
                 pulse = pulse,
-                boardTheme = boardTheme
+                boardTheme = boardTheme,
+                domainLock = resolvedEnvironment.domainLock,
+                alphaAccent = alphaAccent
             )
 
-            // Depth-sort 3D soldiers back-to-front
+            // Depth-sort 3D soldiers, armored vehicles, helicopters, jets & ships back-to-front
             data class RenderUnit(
                 val square: Square,
                 val piece: ChessPiece,
                 val wx: Float,
                 val wz: Float,
-                val depth: Float
+                val depth: Float,
+                val category: UnitCategory,
+                val factionPrimary: Color,
+                val factionAccent: Color
             )
 
             val units = buildList {
@@ -286,7 +382,11 @@ fun WarChessBoard3D(
                     val sq = Square.fromIndex(idx)
                     val (wx, wz) = squareToWorldCenter(sq, flipped)
                     val projected = cam.project(wx, 0f, wz)
-                    add(RenderUnit(sq, piece, wx, wz, projected.depth))
+                    val loadout = if (piece.color == PieceColor.ALPHA) alphaLoadout else omegaLoadout
+                    val cat = loadout.effectiveCategoryFor(piece.type, MilitaryArsenalCatalog.allUnits)
+                    val pColor = if (piece.color == PieceColor.ALPHA) alphaPrimary else omegaPrimary
+                    val aColor = if (piece.color == PieceColor.ALPHA) alphaAccent else omegaAccent
+                    add(RenderUnit(sq, piece, wx, wz, projected.depth, cat, pColor, aColor))
                 }
             }.sortedByDescending { it.depth }
 
@@ -296,14 +396,29 @@ fun WarChessBoard3D(
                     unit.piece.type == PieceType.KING &&
                     unit.piece.color == boardState.turn
 
-                val sprite = sprites[unit.piece.color to unit.piece.type] ?: continue
-                val lift = if (isSelected) 0.16f else 0f
+                val sprite = if (unit.category == UnitCategory.INFANTRY) {
+                    infantrySprites[unit.piece.color to unit.piece.type]
+                } else {
+                    vehicleSprites[unit.category]
+                } ?: continue
+
+                val isAirUnit = unit.category == UnitCategory.AIRCRAFT ||
+                    unit.category == UnitCategory.HELICOPTER
+                val hoverBob = if (isAirUnit) 0.36f + (pulse - 0.8f) * 0.14f else 0f
+                val lift = (if (isSelected) 0.16f else 0f) + hoverBob
+
                 val baseP = cam.project(unit.wx, lift, unit.wz)
-                val heightRef = when (unit.piece.type) {
-                    PieceType.KING, PieceType.QUEEN -> 1.72f
-                    PieceType.ROOK, PieceType.BISHOP -> 1.56f
-                    PieceType.KNIGHT -> 1.52f
-                    PieceType.PAWN -> 1.38f
+                val heightRef = when (unit.category) {
+                    UnitCategory.INFANTRY -> when (unit.piece.type) {
+                        PieceType.KING, PieceType.QUEEN -> 1.72f
+                        PieceType.ROOK, PieceType.BISHOP -> 1.56f
+                        PieceType.KNIGHT -> 1.52f
+                        PieceType.PAWN -> 1.38f
+                    }
+                    UnitCategory.ARMORED -> 1.18f
+                    UnitCategory.HELICOPTER -> 1.24f
+                    UnitCategory.AIRCRAFT -> 1.22f
+                    UnitCategory.SHIP -> 1.28f
                 }
                 val topP = cam.project(unit.wx, lift + heightRef, unit.wz)
                 val shadowP = cam.project(unit.wx + 0.08f, 0.01f, unit.wz - 0.06f)
@@ -311,50 +426,113 @@ fun WarChessBoard3D(
                 val drawH = (baseP.y - topP.y).coerceAtLeast(24f)
                 val drawW = drawH * (sprite.width.toFloat() / sprite.height.toFloat())
 
-                // Ground shadow
+                // Ground / Cloud / Water shadow on deck
                 drawOval(
-                    color = Color.Black.copy(alpha = if (isSelected) 0.62f else 0.46f),
+                    color = Color.Black.copy(alpha = if (isAirUnit) 0.28f else if (isSelected) 0.62f else 0.46f),
                     topLeft = Offset(shadowP.x - drawW * 0.28f, shadowP.y - drawW * 0.11f),
                     size = Size(drawW * 0.56f, drawW * 0.22f)
                 )
 
-                // Selection or Check glowing base ring
-                if (isSelected || isKingInCheck) {
-                    val ringColor = if (isKingInCheck) OmegaCrimson else AlphaCyan
+                // Sea-wake shimmer beneath ships
+                if (unit.category == UnitCategory.SHIP) {
                     drawOval(
-                        color = ringColor.copy(alpha = 0.88f * pulse),
-                        topLeft = Offset(baseP.x - drawW * 0.30f, baseP.y - drawW * 0.12f),
-                        size = Size(drawW * 0.60f, drawW * 0.24f),
-                        style = Stroke(width = 3.2f)
+                        color = Color(0x88B3E5FC).copy(alpha = 0.55f * pulse),
+                        topLeft = Offset(baseP.x - drawW * 0.34f, baseP.y - drawW * 0.12f),
+                        size = Size(drawW * 0.68f, drawW * 0.24f),
+                        style = Stroke(width = 2.2f)
                     )
                 }
 
-                // Draw crisp 3D rendered soldier anchored at feet
+                // Always draw faction-colored tactical identification ring around base
+                val ringColor = when {
+                    isKingInCheck -> OmegaCrimson
+                    isSelected -> unit.factionAccent
+                    else -> unit.factionPrimary
+                }
+                drawOval(
+                    color = ringColor.copy(alpha = if (isSelected || isKingInCheck) 0.95f * pulse else 0.72f),
+                    topLeft = Offset(baseP.x - drawW * 0.30f, baseP.y - drawW * 0.11f),
+                    size = Size(drawW * 0.60f, drawW * 0.22f),
+                    style = Stroke(width = if (isSelected || isKingInCheck) 3.4f else 2.2f)
+                )
+
+                // Subtle faction tint overlay for shared armored/air/ship models so custom side colors pop clearly
+                val tintFilter = if (unit.category != UnitCategory.INFANTRY) {
+                    ColorFilter.tint(unit.factionPrimary.copy(alpha = 0.24f), BlendMode.SrcAtop)
+                } else {
+                    null
+                }
+
                 drawImage(
                     image = sprite,
                     dstOffset = IntOffset(
                         (baseP.x - drawW * 0.5f).roundToInt(),
                         (baseP.y - drawH * 0.94f).roundToInt()
                     ),
-                    dstSize = IntSize(drawW.roundToInt(), drawH.roundToInt())
+                    dstSize = IntSize(drawW.roundToInt(), drawH.roundToInt()),
+                    colorFilter = tintFilter
                 )
+
+                // Faction color indicator dot near unit crown so vehicle/air/ship sides are unmistakable
+                if (unit.category != UnitCategory.INFANTRY) {
+                    val dotRadius = (drawW * 0.10f).coerceIn(5f, 10f)
+                    val dotCenter = Offset(baseP.x + drawW * 0.24f, baseP.y - drawH * 0.72f)
+                    drawCircle(
+                        color = unit.factionPrimary,
+                        radius = dotRadius,
+                        center = dotCenter
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.9f),
+                        radius = dotRadius,
+                        center = dotCenter,
+                        style = Stroke(width = 1.6f)
+                    )
+                }
             }
 
             if (combatEffect != null && combatVfxEnabled && effectProgress.value < 1f) {
+                val beamColor = if (combatEffect.attacker.color == PieceColor.ALPHA) alphaAccent else omegaAccent
                 drawCombatTracerVfx(
                     cam = cam,
                     effect = combatEffect,
                     progress = effectProgress.value,
-                    flipped = flipped
+                    flipped = flipped,
+                    beamColor = beamColor
                 )
             }
         }
 
-        // Compact Top-Right Tactical 2D Mini-Map Overlay (inspired by classic War Chess!)
+        // Domain badge top-left when Sea or High-Altitude Air lock is active
+        if (resolvedEnvironment.domainLock != DomainLockState.GROUND) {
+            val badgeLabel = when (resolvedEnvironment.domainLock) {
+                DomainLockState.SEA_LOCKED -> "ناوگان دریایی • دریا قفل شد"
+                DomainLockState.HIGH_ALTITUDE_AIR -> "ارتفاع بالا • فراز ${resolvedEnvironment.environment.persianLabel}"
+                DomainLockState.GROUND -> ""
+            }
+            Text(
+                text = badgeLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xCC0D1B2A))
+                    .border(1.dp, Color(0x9938BDF8), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+
+        // Compact Top-Right Tactical 2D Mini-Map Overlay with customized side colors
         TacticalMiniMap(
             boardState = boardState,
             selectedSquare = selectedSquare,
             flipped = flipped,
+            alphaDotColor = alphaPrimary,
+            omegaDotColor = omegaPrimary,
+            selectionColor = alphaAccent,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
@@ -362,11 +540,60 @@ fun WarChessBoard3D(
     }
 }
 
+private fun DrawScope.drawHighAltitudeCloudsOverlay(
+    isDedicatedSkyCanopy: Boolean,
+    pulse: Float
+) {
+    if (!isDedicatedSkyCanopy) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xBB163A5F),
+                    Color(0x773A6EA5),
+                    Color(0x448ECAE6)
+                )
+            )
+        )
+    } else {
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x440B2545),
+                    Color(0x18134074),
+                    Color(0x330B2545)
+                )
+            )
+        )
+    }
+
+    // Soft drifting cloud silhouettes at high altitude
+    val cloudAlpha = if (isDedicatedSkyCanopy) 0.20f else 0.34f
+    val drift = (pulse - 0.6f) * size.width * 0.04f
+    drawOval(
+        color = Color.White.copy(alpha = cloudAlpha),
+        topLeft = Offset(size.width * 0.06f + drift, size.height * 0.14f),
+        size = Size(size.width * 0.34f, size.height * 0.11f)
+    )
+    drawOval(
+        color = Color.White.copy(alpha = cloudAlpha * 0.85f),
+        topLeft = Offset(size.width * 0.56f - drift, size.height * 0.20f),
+        size = Size(size.width * 0.38f, size.height * 0.12f)
+    )
+    drawOval(
+        color = Color.White.copy(alpha = cloudAlpha * 0.65f),
+        topLeft = Offset(size.width * 0.22f + drift * 0.6f, size.height * 0.33f),
+        size = Size(size.width * 0.44f, size.height * 0.09f)
+    )
+}
+
 @Composable
 private fun TacticalMiniMap(
     boardState: GameBoardState,
     selectedSquare: Square?,
     flipped: Boolean,
+    alphaDotColor: Color,
+    omegaDotColor: Color,
+    selectionColor: Color,
     modifier: Modifier = Modifier
 ) {
     Canvas(
@@ -385,7 +612,7 @@ private fun TacticalMiniMap(
                 val sq = Square(row, col)
                 val isLight = (row + col) % 2 == 0
                 val tileColor = when {
-                    sq == selectedSquare -> AlphaCyan.copy(alpha = 0.7f)
+                    sq == selectedSquare -> selectionColor.copy(alpha = 0.7f)
                     isLight -> Color(0xFFC8C2B0)
                     else -> Color(0xFF424B57)
                 }
@@ -396,7 +623,7 @@ private fun TacticalMiniMap(
                 )
                 val piece = boardState.board[sq.index]
                 if (piece != null) {
-                    val dotColor = if (piece.color == PieceColor.ALPHA) Color(0xFF00B4D8) else Color(0xFFE63946)
+                    val dotColor = if (piece.color == PieceColor.ALPHA) alphaDotColor else omegaDotColor
                     drawCircle(
                         color = dotColor,
                         radius = cell * 0.34f,
@@ -420,7 +647,14 @@ fun WarChessBoard2D(
     contentDescriptionText: String,
     onSquareTapped: (Square) -> Unit,
     modifier: Modifier = Modifier,
-    boardTheme: BoardTheme = BoardTheme.CLASSIC_GREEN
+    boardTheme: BoardTheme = BoardTheme.CLASSIC_GREEN,
+    alphaLoadout: FactionCustomization = FactionCustomization(FactionColorPreset.BLUE),
+    omegaLoadout: FactionCustomization = FactionCustomization(FactionColorPreset.RED),
+    resolvedEnvironment: ResolvedBattleEnvironment = ResolvedBattleEnvironment(
+        environment = BattleEnvironment.DESERT,
+        domainLock = DomainLockState.GROUND,
+        lockReason = null
+    )
 ) {
     val legalTargets = remember(legalMoves) { legalMoves.associateBy { it.to } }
 
@@ -437,21 +671,61 @@ fun WarChessBoard2D(
         }
     }
 
-    val lightTileColor = Color(boardTheme.lightTileHex)
-    val darkTileColor = Color(boardTheme.darkTileHex)
-    val borderTileColor = Color(boardTheme.borderHex)
+    val envBorderColor = when (resolvedEnvironment.domainLock) {
+        DomainLockState.SEA_LOCKED -> Color(0xFF0284C7)
+        DomainLockState.HIGH_ALTITUDE_AIR -> Color(0xFF38BDF8)
+        DomainLockState.GROUND -> when (resolvedEnvironment.environment) {
+            BattleEnvironment.FOREST -> Color(0xFF4F772D)
+            BattleEnvironment.BEACH -> Color(0xFFD4A373)
+            BattleEnvironment.SEA -> Color(0xFF0284C7)
+            BattleEnvironment.DESERT -> Color(boardTheme.borderHex)
+        }
+    }
+
+    val lightTileColor = when (resolvedEnvironment.domainLock) {
+        DomainLockState.SEA_LOCKED -> Color(0xFF90C2D8)
+        DomainLockState.HIGH_ALTITUDE_AIR -> Color(boardTheme.lightTileHex).copy(alpha = 0.84f)
+        DomainLockState.GROUND -> Color(boardTheme.lightTileHex)
+    }
+    val darkTileColor = when (resolvedEnvironment.domainLock) {
+        DomainLockState.SEA_LOCKED -> Color(0xFF1F4E6E)
+        DomainLockState.HIGH_ALTITUDE_AIR -> Color(boardTheme.darkTileHex).copy(alpha = 0.84f)
+        DomainLockState.GROUND -> Color(boardTheme.darkTileHex)
+    }
     val highlightTileColor = Color(boardTheme.highlightHex)
+    val alphaPrimary = alphaLoadout.colorPreset.primaryColor()
+    val alphaAccent = alphaLoadout.colorPreset.accentColor()
+    val omegaPrimary = omegaLoadout.colorPreset.primaryColor()
+    val omegaAccent = omegaLoadout.colorPreset.accentColor()
+
+    val envBgRes = when {
+        resolvedEnvironment.domainLock == DomainLockState.SEA_LOCKED -> R.drawable.bg_sea_3d
+        resolvedEnvironment.domainLock == DomainLockState.HIGH_ALTITUDE_AIR &&
+            resolvedEnvironment.environment == BattleEnvironment.FOREST -> R.drawable.bg_sky_forest_3d
+        resolvedEnvironment.environment == BattleEnvironment.FOREST -> R.drawable.bg_forest_3d
+        resolvedEnvironment.environment == BattleEnvironment.BEACH -> R.drawable.bg_beach_3d
+        resolvedEnvironment.environment == BattleEnvironment.SEA -> R.drawable.bg_sea_3d
+        else -> R.drawable.bg_arena_3d
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(10.dp))
-            .border(2.dp, borderTileColor, RoundedCornerShape(10.dp))
+            .border(2.5.dp, envBorderColor, RoundedCornerShape(10.dp))
             .semantics { contentDescription = contentDescriptionText }
     ) {
         val boardPx = constraints.maxWidth.toFloat()
         val cellPx = boardPx / 8f
+
+        // Subtle battlefield backdrop visible under translucent air/sea boards
+        Image(
+            painter = painterResource(id = envBgRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
 
         Column(modifier = Modifier.fillMaxSize()) {
             for (visRow in 0..7) {
@@ -471,7 +745,7 @@ fun WarChessBoard2D(
 
                         val tileBg = when {
                             isKingCheck -> Color(0xFFB7333D)
-                            isSelected -> Color(0xFF4F889E)
+                            isSelected -> alphaPrimary.copy(alpha = 0.65f)
                             isLastMove -> highlightTileColor.copy(alpha = if (isLight) 0.92f else 0.78f)
                             isLight -> lightTileColor
                             else -> darkTileColor
@@ -484,7 +758,6 @@ fun WarChessBoard2D(
                                 .background(tileBg)
                                 .clickable { onSquareTapped(sq) }
                         ) {
-                            // Subtle stone texture veins like Chess.com marble/stone board
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 if ((row * 7 + col * 3) % 3 == 0) {
                                     drawLine(
@@ -493,56 +766,84 @@ fun WarChessBoard2D(
                                         end = Offset(size.width * 0.72f, size.height * 0.68f),
                                         strokeWidth = 1f
                                     )
-                                    drawLine(
-                                        color = Color.White.copy(alpha = 0.08f),
-                                        start = Offset(size.width * 0.55f, size.height * 0.18f),
-                                        end = Offset(size.width * 0.85f, size.height * 0.45f),
-                                        strokeWidth = 1f
-                                    )
                                 }
                             }
 
-                            // Rank coordinate on left column
                             if (visCol == 0) {
                                 val rankText = if (flipped) (row + 1).toString() else (8 - row).toString()
                                 Text(
                                     text = rankText,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isLight) Color(0xFF566352) else Color(0xFFE7ECE0),
+                                    color = if (isLight) Color(0xFF283226) else Color(0xFFE7ECE0),
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
                                         .padding(start = 2.dp, top = 1.dp)
                                 )
                             }
 
-                            // File coordinate on bottom row
                             if (visRow == 7) {
                                 val fileChar = if (flipped) ('h' - col) else ('a' + col)
                                 Text(
                                     text = fileChar.toString(),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isLight) Color(0xFF566352) else Color(0xFFE7ECE0),
+                                    color = if (isLight) Color(0xFF283226) else Color(0xFFE7ECE0),
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .padding(end = 2.dp, bottom = 1.dp)
                                 )
                             }
 
-                            // Crisp 2D illustrated character piece
                             if (piece != null) {
-                                Image(
-                                    painter = painterResource(id = piece2dDrawableRes(piece)),
-                                    contentDescription = "${piece.type.persianName} ${if (piece.color == PieceColor.ALPHA) "آلفا" else "امگا"}",
-                                    contentScale = ContentScale.Fit,
+                                val loadout = if (piece.color == PieceColor.ALPHA) alphaLoadout else omegaLoadout
+                                val cat = loadout.effectiveCategoryFor(piece.type, MilitaryArsenalCatalog.allUnits)
+                                val pColor = if (piece.color == PieceColor.ALPHA) alphaPrimary else omegaPrimary
+                                val drawable = unitCategoryDrawableRes(cat, piece, is3d = false)
+
+                                Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(2.dp)
-                                )
+                                        .padding(2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    // Faction color base halo
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize(0.86f)
+                                            .clip(CircleShape)
+                                            .background(pColor.copy(alpha = 0.28f))
+                                            .border(1.4.dp, pColor, CircleShape)
+                                    )
+                                    Image(
+                                        painter = painterResource(id = drawable),
+                                        contentDescription = "${piece.type.persianName} ${if (piece.color == PieceColor.ALPHA) "آلفا" else "امگا"}",
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = if (cat != UnitCategory.INFANTRY) {
+                                            ColorFilter.tint(pColor.copy(alpha = 0.20f), BlendMode.SrcAtop)
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(2.dp)
+                                    )
+                                    if (cat != UnitCategory.INFANTRY) {
+                                        Text(
+                                            text = piece.type.chessGlyph(),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .clip(CircleShape)
+                                                .background(pColor.copy(alpha = 0.92f))
+                                                .padding(horizontal = 3.dp)
+                                        )
+                                    }
+                                }
                             }
 
-                            // Legal move marker
                             if (legalMove != null) {
                                 val isCapture = legalMove.captured != null || legalMove.isEnPassant
                                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -566,7 +867,6 @@ fun WarChessBoard2D(
             }
         }
 
-        // 2D Laser tracer overlay when firing/capturing
         if (combatEffect != null && combatVfxEnabled && effectProgress.value < 1f) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val fVisCol = if (flipped) 7 - combatEffect.from.col else combatEffect.from.col
@@ -581,7 +881,7 @@ fun WarChessBoard2D(
                 val tailT = (p * 1.4f - 0.35f).coerceIn(0f, 1f)
                 val head = Offset(start.x + (end.x - start.x) * headT, start.y + (end.y - start.y) * headT)
                 val tail = Offset(start.x + (end.x - start.x) * tailT, start.y + (end.y - start.y) * tailT)
-                val color = if (combatEffect.attacker.color == PieceColor.ALPHA) AlphaCyan else OmegaCrimson
+                val color = if (combatEffect.attacker.color == PieceColor.ALPHA) alphaAccent else omegaAccent
 
                 drawLine(color = color, start = tail, end = head, strokeWidth = 6f, cap = StrokeCap.Round)
                 if (combatEffect.isCapture && p > 0.45f) {
@@ -602,7 +902,8 @@ fun WarChessBoard2D(
 fun Unit3DPreviewCanvas(
     pieceType: PieceType,
     color: PieceColor,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    category: UnitCategory = UnitCategory.INFANTRY
 ) {
     val piece = ChessPiece(pieceType, color)
     Box(
@@ -610,7 +911,7 @@ fun Unit3DPreviewCanvas(
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = piece3dDrawableRes(piece)),
+            painter = painterResource(id = unitCategoryDrawableRes(category, piece, is3d = true)),
             contentDescription = "${pieceType.persianName} سه‌بعدی",
             contentScale = ContentScale.Fit,
             modifier = Modifier
@@ -669,7 +970,10 @@ private fun isPointInQuad(p: Offset, quad: List<Offset>): Boolean {
     return true
 }
 
-private fun DrawScope.drawStoneBoardBase3D(cam: Camera3D) {
+private fun DrawScope.drawStoneBoardBase3D(
+    cam: Camera3D,
+    domainLock: DomainLockState
+) {
     val pad = 4.25f
     val topCorners = listOf(
         cam.project(-pad, 0f, pad),
@@ -684,7 +988,6 @@ private fun DrawScope.drawStoneBoardBase3D(cam: Camera3D) {
         cam.project(-pad, -0.45f, -pad)
     )
 
-    // Cast ground shadow of the stone slab
     val shadowCorners = listOf(
         cam.project(-pad - 0.15f, -0.48f, pad + 0.15f),
         cam.project(pad + 0.15f, -0.48f, pad + 0.15f),
@@ -698,9 +1001,11 @@ private fun DrawScope.drawStoneBoardBase3D(cam: Camera3D) {
         lineTo(shadowCorners[3].x, shadowCorners[3].y)
         close()
     }
-    drawPath(shadowPath, color = Color.Black.copy(alpha = 0.45f))
+    drawPath(
+        shadowPath,
+        color = Color.Black.copy(alpha = if (domainLock == DomainLockState.HIGH_ALTITUDE_AIR) 0.20f else 0.45f)
+    )
 
-    // Front bevel slab face
     val frontFace = Path().apply {
         moveTo(topCorners[3].x, topCorners[3].y)
         lineTo(topCorners[2].x, topCorners[2].y)
@@ -708,12 +1013,13 @@ private fun DrawScope.drawStoneBoardBase3D(cam: Camera3D) {
         lineTo(botCorners[3].x, botCorners[3].y)
         close()
     }
-    drawPath(
-        frontFace,
-        brush = Brush.verticalGradient(listOf(Color(0xFF4A4235), Color(0xFF211C16)))
-    )
+    val bevelGradient = when (domainLock) {
+        DomainLockState.SEA_LOCKED -> listOf(Color(0xFF154E73), Color(0xFF07253B))
+        DomainLockState.HIGH_ALTITUDE_AIR -> listOf(Color(0x9938BDF8), Color(0x660EA5E9))
+        DomainLockState.GROUND -> listOf(Color(0xFF4A4235), Color(0xFF211C16))
+    }
+    drawPath(frontFace, brush = Brush.verticalGradient(bevelGradient))
 
-    // Top stone border frame
     val deck = Path().apply {
         moveTo(topCorners[0].x, topCorners[0].y)
         lineTo(topCorners[1].x, topCorners[1].y)
@@ -721,8 +1027,18 @@ private fun DrawScope.drawStoneBoardBase3D(cam: Camera3D) {
         lineTo(topCorners[3].x, topCorners[3].y)
         close()
     }
-    drawPath(deck, color = Color(0xFF2A2520))
-    drawPath(deck, color = Color(0xFFB59B62).copy(alpha = 0.65f), style = Stroke(width = 2.5f))
+    val deckFill = when (domainLock) {
+        DomainLockState.SEA_LOCKED -> Color(0xCC0A2E47)
+        DomainLockState.HIGH_ALTITUDE_AIR -> Color(0x660B2545)
+        DomainLockState.GROUND -> Color(0xFF2A2520)
+    }
+    val borderStroke = when (domainLock) {
+        DomainLockState.SEA_LOCKED -> Color(0xFF38BDF8)
+        DomainLockState.HIGH_ALTITUDE_AIR -> Color(0xFF7DD3FC)
+        DomainLockState.GROUND -> Color(0xFFB59B62)
+    }
+    drawPath(deck, color = deckFill)
+    drawPath(deck, color = borderStroke.copy(alpha = 0.72f), style = Stroke(width = 2.5f))
 }
 
 private fun DrawScope.drawStoneTiles3D(
@@ -733,11 +1049,24 @@ private fun DrawScope.drawStoneTiles3D(
     lastMove: ChessMove?,
     flipped: Boolean,
     pulse: Float,
-    boardTheme: BoardTheme
+    boardTheme: BoardTheme,
+    domainLock: DomainLockState,
+    alphaAccent: Color
 ) {
-    val themeLight = Color(boardTheme.lightTileHex)
-    val themeDark = Color(boardTheme.darkTileHex)
+    val themeLight = when (domainLock) {
+        DomainLockState.SEA_LOCKED -> Color(0xFF64A6BD)
+        DomainLockState.HIGH_ALTITUDE_AIR -> Color(boardTheme.lightTileHex)
+        DomainLockState.GROUND -> Color(boardTheme.lightTileHex)
+    }
+    val themeDark = when (domainLock) {
+        DomainLockState.SEA_LOCKED -> Color(0xFF154261)
+        DomainLockState.HIGH_ALTITUDE_AIR -> Color(boardTheme.darkTileHex)
+        DomainLockState.GROUND -> Color(boardTheme.darkTileHex)
+    }
     val themeHighlight = Color(boardTheme.highlightHex)
+    val tileAlphaLight = if (domainLock == DomainLockState.HIGH_ALTITUDE_AIR) 0.56f else 0.90f
+    val tileAlphaDark = if (domainLock == DomainLockState.HIGH_ALTITUDE_AIR) 0.62f else 0.92f
+
     for (row in 0..7) {
         for (col in 0..7) {
             val sq = Square(row, col)
@@ -763,15 +1092,15 @@ private fun DrawScope.drawStoneTiles3D(
 
             val baseColor = when {
                 isCheckSq -> Color(0xFFD93846).copy(alpha = 0.88f)
-                isSelected -> Color(0xFF209CEE).copy(alpha = 0.78f)
-                isLastMove -> themeHighlight.copy(alpha = 0.78f)
-                isLight -> themeLight.copy(alpha = 0.90f)
-                else -> themeDark.copy(alpha = 0.92f)
+                isSelected -> alphaAccent.copy(alpha = 0.72f)
+                isLastMove -> themeHighlight.copy(alpha = 0.72f)
+                isLight -> themeLight.copy(alpha = tileAlphaLight)
+                else -> themeDark.copy(alpha = tileAlphaDark)
             }
             drawPath(path, color = baseColor)
             drawPath(
                 path,
-                color = if (isSelected) AlphaCyan else Color(0xFF1F242D).copy(alpha = 0.55f),
+                color = if (isSelected) alphaAccent else Color(0xFF1F242D).copy(alpha = 0.55f),
                 style = Stroke(width = if (isSelected) 2.8f else 1f)
             )
 
@@ -804,14 +1133,14 @@ private fun DrawScope.drawCombatTracerVfx(
     cam: Camera3D,
     effect: CombatEffect,
     progress: Float,
-    flipped: Boolean
+    flipped: Boolean,
+    beamColor: Color
 ) {
     val (fx, fz) = squareToWorldCenter(effect.from, flipped)
     val (tx, tz) = squareToWorldCenter(effect.to, flipped)
     val startP = cam.project(fx, 0.72f, fz)
     val endP = cam.project(tx, 0.55f, tz)
 
-    val beamColor = if (effect.attacker.color == PieceColor.ALPHA) AlphaCyan else OmegaCrimson
     val headT = (progress * 1.4f).coerceIn(0f, 1f)
     val tailT = (progress * 1.4f - 0.35f).coerceIn(0f, 1f)
 
