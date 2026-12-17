@@ -3,13 +3,18 @@ package com.example.ui.screens
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,8 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,6 +47,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -46,7 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.chess.AiDifficulty
+import com.example.chess.BoardTheme
+import com.example.chess.BoardViewMode
+import com.example.chess.TimeControlMode
 import com.example.data.PlayUpdateUiState
+import com.example.ui.theme.ChessGreen
 import com.example.ui.viewmodel.CloudMatchesUiState
 import com.example.ui.viewmodel.WarChessViewModel
 import kotlin.math.roundToInt
@@ -79,14 +94,92 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "تنظیمات میدان نبرد و همگام‌سازی",
+                text = "تنظیمات و تم میدان نبرد",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
 
-            // 1. Tactical Difficulty & 3D Camera Controls
+            // 1. Board Theme Selector (Chess.com Theme option)
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            "تم رنگی صفحه بازی (Board Theme)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BoardTheme.entries.forEach { theme ->
+                            val selected = localStats.boardTheme == theme
+                            Surface(
+                                color = if (selected) {
+                                    ChessGreen.copy(alpha = 0.2f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) ChessGreen else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 76.dp)
+                                    .clickable { viewModel.setBoardTheme(theme) }
+                                    .testTag("theme_${theme.name.lowercase()}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    // Miniature 2x2 board swatch preview
+                                    Column(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .border(1.dp, Color(theme.borderHex), RoundedCornerShape(6.dp))
+                                    ) {
+                                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            Box(Modifier.weight(1f).fillMaxSize().background(Color(theme.lightTileHex)))
+                                            Box(Modifier.weight(1f).fillMaxSize().background(Color(theme.darkTileHex)))
+                                        }
+                                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            Box(Modifier.weight(1f).fillMaxSize().background(Color(theme.darkTileHex)))
+                                            Box(Modifier.weight(1f).fillMaxSize().background(Color(theme.lightTileHex)))
+                                        }
+                                    }
+                                    Text(
+                                        text = theme.persianLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. View Mode (3D/2D), Time Control & AI Difficulty Controls
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(
@@ -98,7 +191,62 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(Icons.Filled.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("سطح هوش مصنوعی و نمای سه‌بعدی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "نمای زمین بازی، دوربین و هوش مصنوعی",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Text("نمای زمین بازی (قابل تغییر در حین نبرد):", style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = localStats.boardViewMode == BoardViewMode.VIEW_3D,
+                            onClick = { viewModel.setBoardViewMode(BoardViewMode.VIEW_3D) },
+                            leadingIcon = { Icon(Icons.Filled.ViewInAr, contentDescription = null) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("setting_view_3d"),
+                            label = { Text("میدان سه‌بعدی (3D)", maxLines = 1) }
+                        )
+                        FilterChip(
+                            selected = localStats.boardViewMode == BoardViewMode.VIEW_2D,
+                            onClick = { viewModel.setBoardViewMode(BoardViewMode.VIEW_2D) },
+                            leadingIcon = { Icon(Icons.Filled.GridOn, contentDescription = null) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("setting_view_2d"),
+                            label = { Text("صفحه دوبعدی (2D)", maxLines = 1) }
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
+                        Text("ساعت شطرنج پیش‌فرض:", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TimeControlMode.entries.forEach { tc ->
+                            FilterChip(
+                                selected = localStats.timeControl == tc,
+                                onClick = { viewModel.setTimeControl(tc) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("setting_tc_${tc.name.lowercase()}"),
+                                label = { Text(tc.englishBadge, maxLines = 1) }
+                            )
+                        }
                     }
 
                     Text("درجه سختی هوش مصنوعی (آفلاین و جمنای):", style = MaterialTheme.typography.bodyMedium)
@@ -112,6 +260,7 @@ fun SettingsScreen(
                                 onClick = { viewModel.selectDifficulty(diff) },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("diff_${diff.name.lowercase()}"),
                                 label = { Text(diff.persianLabel, maxLines = 1) }
                             )
@@ -119,19 +268,29 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "زاویه دوربین سه‌بعدی: ${localStats.cameraTiltDegrees.roundToInt()}°",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = if (localStats.boardViewMode == BoardViewMode.VIEW_3D) {
+                            "زاویه دوربین سه‌بعدی: ${localStats.cameraTiltDegrees.roundToInt()}°"
+                        } else {
+                            "زاویه دوربین سه‌بعدی: ${localStats.cameraTiltDegrees.roundToInt()}° (فعال در نمای ۳D)"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (localStats.boardViewMode == BoardViewMode.VIEW_3D) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                     Slider(
-                        value = localStats.cameraTiltDegrees,
+                        value = localStats.cameraTiltDegrees.coerceIn(22f, 56f),
                         onValueChange = { viewModel.setCameraTilt(it) },
-                        valueRange = 18f..54f,
+                        valueRange = 22f..56f,
+                        enabled = localStats.boardViewMode == BoardViewMode.VIEW_3D,
                         modifier = Modifier.testTag("camera_tilt_slider")
                     )
 
                     SettingToggleRow(
-                        title = "جلوه‌های شلیک و انفجار سه‌بعدی",
-                        subtitle = "نمایش رد گلوله و موج انفجار هنگام حمله",
+                        title = "جلوه‌های شلیک و انفجار",
+                        subtitle = "نمایش رد لیزر، نور دهانه سلاح و موج انفجار هنگام حمله",
                         checked = localStats.combatVfxEnabled,
                         testTag = "toggle_combat_vfx",
                         onCheckedChange = { viewModel.setCombatVfx(it) }
@@ -153,9 +312,9 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Lightweight Google Play Update Card
+            // 3. Lightweight Google Play Update Card
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(
@@ -166,7 +325,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Text(
                             "آپدیت کم‌حجم گوگل پلی (In-App Update)",
                             style = MaterialTheme.typography.titleMedium,
@@ -189,7 +348,7 @@ fun SettingsScreen(
                             Text(
                                 "شما از آخرین نسخه شطرنج جنگی استفاده می‌کنید.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.tertiary
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                         is PlayUpdateUiState.UpdateAvailable -> {
@@ -200,7 +359,9 @@ fun SettingsScreen(
                             )
                             Button(
                                 onClick = { viewModel.launchPlayUpdate(upd.info, playUpdateLauncher) },
-                                modifier = Modifier.testTag("start_play_update_button")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("start_play_update_button")
                             ) {
                                 Text("شروع دانلود کم‌حجم")
                             }
@@ -215,7 +376,9 @@ fun SettingsScreen(
                         PlayUpdateUiState.ReadyToInstall -> {
                             Button(
                                 onClick = { viewModel.completePlayUpdate() },
-                                modifier = Modifier.testTag("complete_play_update_button")
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("complete_play_update_button")
                             ) {
                                 Text(stringResource(R.string.action_install_play_update))
                             }
@@ -233,6 +396,7 @@ fun SettingsScreen(
                         onClick = { viewModel.checkPlayUpdates() },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("check_play_update_button")
                     ) {
                         Text(stringResource(R.string.action_check_play_update))
@@ -240,9 +404,9 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Optional Google Sign-In & Firebase Firestore Cloud Sync (NO mandatory login)
+            // 4. Optional Google Sign-In & Firebase Firestore Cloud Sync (NO mandatory login)
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(
@@ -266,13 +430,13 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        "بازی آفلاین و هوش مصنوعی جمنای بدون ورود به حساب کار می‌کنند. در صورت تمایل می‌توانید آمار محلی خود را در Firestore ذخیره کنید:",
+                        "بازی آفلاین و هوش مصنوعی جمنای بدون ورود به حساب کار می‌کنند. در صورت تمایل می‌توانید آمار و امتیاز رده‌های خود را در Firestore ذخیره کنید:",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
@@ -281,10 +445,10 @@ fun SettingsScreen(
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("برد: ${localStats.wins}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+                            Text("برد: ${localStats.wins}", style = MaterialTheme.typography.labelLarge, color = ChessGreen)
                             Text("باخت: ${localStats.losses}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
                             Text("تساوی: ${localStats.draws}", style = MaterialTheme.typography.labelLarge)
-                            Text("امتیاز: ${localStats.rating}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("امتیاز: ${localStats.rating}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                         }
                     }
 
@@ -293,6 +457,7 @@ fun SettingsScreen(
                             onClick = { viewModel.signInWithGoogleOptional(context) },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .testTag("optional_google_signin_button")
                         ) {
                             Text(stringResource(R.string.action_sign_in_google))
@@ -312,6 +477,7 @@ fun SettingsScreen(
                                 onClick = { viewModel.syncNowManually() },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("sync_cloud_now_button")
                             ) {
                                 Text("همگام‌سازی")
@@ -320,6 +486,7 @@ fun SettingsScreen(
                                 onClick = { viewModel.signOutCloud(context) },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("cloud_signout_button")
                             ) {
                                 Text(stringResource(R.string.action_sign_out))

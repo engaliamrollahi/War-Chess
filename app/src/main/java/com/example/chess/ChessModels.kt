@@ -141,6 +141,49 @@ enum class GameMode(val persianLabel: String, val firestoreValue: String) {
     }
 }
 
+enum class BoardViewMode(val persianLabel: String, val shortLabel: String) {
+    VIEW_3D("میدان سه‌بعدی", "3D"),
+    VIEW_2D("صفحه دوبعدی", "2D");
+
+    companion object {
+        fun fromStorage(raw: String?): BoardViewMode =
+            entries.firstOrNull { it.name == raw } ?: VIEW_3D
+    }
+}
+
+enum class TimeControlMode(
+    val persianLabel: String,
+    val englishBadge: String,
+    val initialSeconds: Int
+) {
+    NO_LIMIT("بدون زمان", "آزاد", 0),
+    RAPID("سریع (۱۰ دقیقه)", "Rapid", 600),
+    BLITZ("برق‌آسا (۳ دقیقه)", "Blitz", 180),
+    BULLET("گلوله (۱ دقیقه)", "Bullet", 60);
+
+    companion object {
+        fun fromStorage(raw: String?): TimeControlMode =
+            entries.firstOrNull { it.name == raw } ?: NO_LIMIT
+    }
+}
+
+enum class BoardTheme(
+    val persianLabel: String,
+    val lightTileHex: Long,
+    val darkTileHex: Long,
+    val highlightHex: Long,
+    val borderHex: Long
+) {
+    CLASSIC_GREEN("سبز کلاسیک", 0xFFEEEED2L, 0xFF769656L, 0xFFBACA44L, 0xFF4B6632L),
+    STONE_ARENA("سنگی نبرد", 0xFFDCE2CEL, 0xFF7B8876L, 0xFFCDD498L, 0xFF4A5847L),
+    WALNUT_WOOD("چوب گردو", 0xFFF0D9B5L, 0xFFB58863L, 0xFFCDD26AL, 0xFF5D3A22L);
+
+    companion object {
+        fun fromStorage(raw: String?): BoardTheme =
+            entries.firstOrNull { it.name == raw } ?: CLASSIC_GREEN
+    }
+}
+
 enum class AiDifficulty(val persianLabel: String, val firestoreValue: String, val searchDepth: Int) {
     RECRUIT("سرباز صفر", "RECRUIT", 1),
     TACTICAL("افسر تاکتیکی", "TACTICAL", 2),

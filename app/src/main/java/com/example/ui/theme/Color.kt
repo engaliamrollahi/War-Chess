@@ -2,10 +2,17 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val ObsidianVoid = Color(0xFF080D17)
-val TacticalSlate = Color(0xFF101828)
-val BunkerSurface = Color(0xFF172236)
-val ArmorBorder = Color(0xFF283854)
+// Mahogany Leather Palette (Chess.com-inspired dark leather & walnut)
+val MahoganyVoid = Color(0xFF220B08)
+val MahoganyDeep = Color(0xFF33120D)
+val MahoganyMid = Color(0xFF431A13)
+val MahoganyCard = Color(0xFF53231B)
+val MahoganyBorder = Color(0xFF73372C)
+
+// Signature Chess Victory Green & Tactical Accents
+val ChessGreen = Color(0xFF81B64C)
+val ChessGreenPressed = Color(0xFF5E8C31)
+val RoyalGold = Color(0xFFF5B041)
 
 val AlphaCyan = Color(0xFF00E5FF)
 val AlphaCyanDim = Color(0xFF0097B2)
@@ -14,6 +21,6 @@ val OmegaAmber = Color(0xFFFF9F1C)
 val TacticalEmerald = Color(0xFF1DE9B6)
 val AlertGold = Color(0xFFFFD166)
 
-val TextPrimary = Color(0xFFF1F5F9)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
+val TextPrimary = Color(0xFFFAF6F2)
+val TextSecondary = Color(0xFFD6BCB0)
+val TextMuted = Color(0xFFA4867A)

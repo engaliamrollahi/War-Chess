@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -15,9 +17,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Card
@@ -27,14 +34,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import com.example.chess.TacticalTrainingCatalog
+import com.example.ui.theme.ChessGreen
+import com.example.ui.theme.RoyalGold
+import com.example.ui.viewmodel.WarChessViewModel
 
 @Composable
-fun AboutScreen(modifier: Modifier = Modifier) {
+fun AboutScreen(
+    viewModel: WarChessViewModel? = null,
+    onNavigateToGuide: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val localStats = viewModel?.localStats?.collectAsStateWithLifecycle()?.value
+    val awards = localStats?.let { TacticalTrainingCatalog.evaluateAwards(it) }.orEmpty()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -48,9 +71,10 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                 .widthIn(max = 720.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Chess.com-style Account / Brand Card
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                border = BorderStroke(1.dp, ChessGreen.copy(alpha = 0.55f))
             ) {
                 Column(
                     modifier = Modifier
@@ -65,8 +89,8 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                         Icon(
                             imageVector = Icons.Filled.Info,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
+                            tint = ChessGreen,
+                            modifier = Modifier.size(30.dp)
                         )
                         Column {
                             Text(
@@ -77,37 +101,120 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                             Text(
                                 text = "نسخه ${BuildConfig.VERSION_NAME} (کد ساخت ${BuildConfig.VERSION_CODE})",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = RoyalGold
                             )
                         }
                     }
 
                     Text(
-                        text = "یک بازی شطرنج تاکتیکی سه‌بعدی با آدمک‌های مسلح به سلاح‌های مدرن که هم به صورت کاملاً آفلاین و هم با قدرت هوش مصنوعی ابری جمنای قابل بازی است.",
+                        text = "نسخه بازطراحی‌شده با الهام از طراحی چرمی و تاکتیکی، شامل ساعت شطرنج، معماها، تمرین بینش صفحه، زمین بازی دوگانه 3D/2D و کاراکترهای مسلح به سلاح‌های مدرن.",
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }
             }
 
+            // Quick Menu Rows (mirroring Chess.com "More" / "Account" menu)
+            if (viewModel != null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        MoreMenuRow(
+                            icon = Icons.Filled.MenuBook,
+                            tint = ChessGreen,
+                            title = "معماها، تمرین‌ها و راهنمای یگان‌ها",
+                            subtitle = "حل معما، آخر بازی، بینش صفحه و معرفی تسلیحات",
+                            onClick = onNavigateToGuide
+                        )
+                        MoreMenuRow(
+                            icon = Icons.Filled.Palette,
+                            tint = RoyalGold,
+                            title = "تم صفحه و تنظیمات نبرد",
+                            subtitle = "انتخاب تم سبز کلاسیک، سنگی، چوب گردو و ساعت بازی",
+                            onClick = onNavigateToSettings
+                        )
+                        MoreMenuRow(
+                            icon = Icons.Filled.Settings,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            title = "آپدیت کم‌حجم و همگام‌سازی اختیاری گوگل",
+                            subtitle = "بررسی به‌روزرسانی گوگل پلی و اتصال اختیاری Firestore",
+                            onClick = onNavigateToSettings
+                        )
+                    }
+                }
+            }
+
+            // Dynamic Awards Section (Chess.com "Awards")
+            if (awards.isNotEmpty()) {
+                Text(
+                    text = "نشان‌ها و دستاوردها (Awards)",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        awards.forEach { award ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = if (award.unlocked) RoyalGold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(26.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = award.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (award.unlocked) RoyalGold else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = award.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = if (award.unlocked) "کسب‌شده" else "قفل",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (award.unlocked) ChessGreen else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             AboutSpecCard(
                 icon = Icons.Filled.ViewInAr,
-                title = "موتور رندر سه‌بعدی و تسلیحات مدرن",
-                description = "صفحه بازی با پرسپکتیو واقعی سه‌بعدی، سایه‌پردازی حجمی، زاویه دوربین قابل تنظیم و جلوه‌های شلیک و موج انفجار برای تمام ۶ نوع مهره مسلح طراحی شده است."
+                title = "دو زمین بازی 3D و 2D + سه تم تخته",
+                description = "نمای سه‌بعدی دره‌ای با مینی‌مپ تاکتیکی و مینیاتورهای سربازان مسلح، و نمای دوبعدی با بافت سنگی/سبز کلاسیک/چوب گردو، مختصات صفحه و کاراکترهای مصور."
             )
             AboutSpecCard(
                 icon = Icons.Filled.AutoAwesome,
                 title = "هوش مصنوعی جمنای و فایربیس",
-                description = "متصل به Firebase AI Logic با مدل Gemini 4 Hydrogen و پشتیبان خودکار Gemini 3.5 Flash Lite همراه با Firebase App Check. همچنین همگام‌سازی ابری Firebase Firestore به صورت کاملاً اختیاری (بدون ورود اجباری گوگل) در دسترس است."
+                description = "متصل به Firebase AI Logic با مدل Gemini 4 Hydrogen و پشتیبان خودکار Gemini 3.5 Flash Lite همراه با Firebase App Check. همگام‌سازی ابری Firebase Firestore کاملاً اختیاری است."
             )
             AboutSpecCard(
                 icon = Icons.Filled.Speed,
-                title = "موتور آفلاین و آپدیت کم‌حجم گوگل پلی",
-                description = "بسته نصبی با حذف وابستگی‌های اضافی بهینه شده و از Play In-App Updates (آپدیت انعطاف‌پذیر/دلتا گوگل پلی) برای دریافت به‌روزرسانی‌های کم‌حجم پشتیبانی می‌کند."
+                title = "ساعت شطرنج، معماها و آپدیت کم‌حجم گوگل پلی",
+                description = "دارای ساعت‌های Rapid / Blitz / Bullet، معماهای تاکتیکی، آخر بازی، بینش صفحه و پشتیبانی از Play In-App Updates برای آپدیت‌های کم‌حجم."
             )
             AboutSpecCard(
                 icon = Icons.Filled.CloudQueue,
                 title = "تغییرات نسخه ${BuildConfig.VERSION_NAME}",
-                description = "• افزودن موتور کامل شطرنج جنگی با قلعه، آن‌پاسان و ارتقای سلاح\n• پیاده‌سازی آدمک‌های سه‌بعدی مسلح به M4A1، RPG-29، اسنایپر Barrett و پهپاد لیزری\n• اتصال Gemini AI آنلاین + مشاور تاکتیکی فارسی\n• افزودن ورود اختیاری گوگل و ذخیره ابری در Firestore\n• یکپارچه‌سازی ماژول آپدیت کم‌حجم گوگل پلی"
+                description = "• بازطراحی ظاهر کلی برنامه با الهام از طراحی چرمی و سبز کلاسیک شطرنج\n• افزودن تب خانه (Home) با کارت معماها، رتبه‌بندی Rapid/Blitz/Bullet و دکمه شروع بازی\n• افزودن ساعت شطرنج واقعی در میدان نبرد و ۳ تم رنگی تخته\n• افزودن معماهای تاکتیکی تعاملی، تمرین آخر بازی، بینش مختصات و نشان‌های افتخار\n• بروزرسانی کامل تب‌های راهنما، تنظیمات و درباره"
             )
 
             Surface(
@@ -129,13 +236,43 @@ fun AboutScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun MoreMenuRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun AboutSpecCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     description: String
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(

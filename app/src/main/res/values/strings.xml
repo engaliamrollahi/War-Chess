@@ -1,7 +1,8 @@
 <resources>
     <string name="app_name">شطرنج جنگی</string>
+    <string name="tab_home">خانه</string>
     <string name="tab_battle">نبرد</string>
-    <string name="tab_guide">راهنما</string>
+    <string name="tab_guide">تمرین</string>
     <string name="tab_settings">تنظیمات</string>
     <string name="tab_about">درباره</string>
     <string name="mode_offline_ai">هوش مصنوعی آفلاین</string>
@@ -20,4 +21,7 @@
     <string name="action_install_play_update">نصب و راه‌اندازی مجدد</string>
     <string name="cd_hero_banner">نمای سه بعدی نبرد شطرنج جنگی</string>
     <string name="cd_board_3d">صفحه سه بعدی شطرنج جنگی با مهره های مسلح</string>
+    <string name="cd_board_2d">صفحه دوبعدی شطرنج جنگی با کاراکترهای تاکتیکی</string>
+    <string name="view_mode_3d">نمای ۳D</string>
+    <string name="view_mode_2d">نمای ۲D</string>
 </resources>

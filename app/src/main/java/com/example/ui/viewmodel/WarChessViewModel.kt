@@ -10,16 +10,19 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.AdvisorStreamState
 import com.example.ai.GeminiTacticalRepository
 import com.example.chess.AiDifficulty
+import com.example.chess.BoardTheme
+import com.example.chess.BoardViewMode
 import com.example.chess.ChessMove
+import com.example.chess.CombatEffect
+import com.example.chess.EndgameScenario
 import com.example.chess.GameBoardState
 import com.example.chess.GameMode
 import com.example.chess.GameOutcome
 import com.example.chess.OfflineTacticalAi
 import com.example.chess.PieceColor
-import com.example.chess.PieceType
 import com.example.chess.Square
+import com.example.chess.TimeControlMode
 import com.example.chess.WarChessEngine
-import com.example.chess.CombatEffect
 import com.example.data.CloudBattleRecord
 import com.example.data.CloudCommanderProfile
 import com.example.data.CloudSyncRepository
@@ -76,6 +79,18 @@ class WarChessViewModel(
 
     private val _gameMode = MutableStateFlow(GameMode.OFFLINE_AI)
     val gameMode: StateFlow<GameMode> = _gameMode.asStateFlow()
+
+    private val _activeTimeControl = MutableStateFlow(TimeControlMode.NO_LIMIT)
+    val activeTimeControl: StateFlow<TimeControlMode> = _activeTimeControl.asStateFlow()
+
+    private val _alphaClockSeconds = MutableStateFlow(0)
+    val alphaClockSeconds: StateFlow<Int> = _alphaClockSeconds.asStateFlow()
+
+    private val _omegaClockSeconds = MutableStateFlow(0)
+    val omegaClockSeconds: StateFlow<Int> = _omegaClockSeconds.asStateFlow()
+
+    private val _timeoutBanner = MutableStateFlow<String?>(null)
+    val timeoutBanner: StateFlow<String?> = _timeoutBanner.asStateFlow()
 
     private val _selectedSquare = MutableStateFlow<Square?>(null)
     val selectedSquare: StateFlow<Square?> = _selectedSquare.asStateFlow()
@@ -145,13 +160,19 @@ class WarChessViewModel(
 
     private var aiJob: Job? = null
     private var advisorJob: Job? = null
+    private var clockJob: Job? = null
     private var hasRecordedCurrentMatch = false
+    private var initialPrefsLoaded = false
 
     init {
         viewModelScope.launch {
             localPrefs.settingsFlow.collect { prefs ->
-                if (_boardState.value.moveHistory.isEmpty()) {
+                if (!initialPrefsLoaded && _boardState.value.moveHistory.isEmpty()) {
+                    initialPrefsLoaded = true
                     _gameMode.value = prefs.defaultMode
+                    _activeTimeControl.value = prefs.timeControl
+                    _alphaClockSeconds.value = prefs.timeControl.initialSeconds
+                    _omegaClockSeconds.value = prefs.timeControl.initialSeconds
                 }
             }
         }
@@ -161,6 +182,7 @@ class WarChessViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        clockJob?.cancel()
         playUpdateManager.unregisterListener()
     }
 
@@ -173,6 +195,20 @@ class WarChessViewModel(
 
     fun selectDifficulty(difficulty: AiDifficulty) {
         viewModelScope.launch { localPrefs.setDifficulty(difficulty) }
+    }
+
+    fun setBoardViewMode(mode: BoardViewMode) {
+        viewModelScope.launch { localPrefs.setBoardViewMode(mode) }
+    }
+
+    fun setBoardTheme(theme: BoardTheme) {
+        viewModelScope.launch { localPrefs.setBoardTheme(theme) }
+    }
+
+    fun setTimeControl(mode: TimeControlMode) {
+        _activeTimeControl.value = mode
+        viewModelScope.launch { localPrefs.setTimeControl(mode) }
+        startNewGame(mode)
     }
 
     fun setCameraTilt(degrees: Float) {
@@ -195,9 +231,46 @@ class WarChessViewModel(
         _boardFlipped.value = !_boardFlipped.value
     }
 
-    fun startNewGame() {
+    fun recordPuzzleAttempt(solved: Boolean) {
+        viewModelScope.launch { localPrefs.recordPuzzleResult(solved) }
+    }
+
+    fun recordVisionScore(score: Int) {
+        viewModelScope.launch { localPrefs.recordVisionScore(score) }
+    }
+
+    fun startEndgameDrill(scenario: EndgameScenario) {
         aiJob?.cancel()
         advisorJob?.cancel()
+        clockJob?.cancel()
+        _gameMode.value = GameMode.OFFLINE_AI
+        _activeTimeControl.value = TimeControlMode.NO_LIMIT
+        _alphaClockSeconds.value = 0
+        _omegaClockSeconds.value = 0
+        _timeoutBanner.value = null
+        _aiThinking.value = false
+        _aiStatusBanner.value = "تمرین آخر بازی: ${scenario.title}"
+        _aiErrorBanner.value = null
+        _advisorState.value = AdvisorStreamState.Idle
+        _selectedSquare.value = null
+        _legalMovesForSelected.value = emptyList()
+        _pendingPromotionChoices.value = emptyList()
+        _combatEffect.value = null
+        _undoStack.clear()
+        _boardFlipped.value = false
+        hasRecordedCurrentMatch = false
+        _boardState.value = WarChessEngine.fromFen(scenario.fen)
+    }
+
+    fun startNewGame(overrideTimeControl: TimeControlMode? = null) {
+        aiJob?.cancel()
+        advisorJob?.cancel()
+        clockJob?.cancel()
+        val tc = overrideTimeControl ?: _activeTimeControl.value
+        _activeTimeControl.value = tc
+        _alphaClockSeconds.value = tc.initialSeconds
+        _omegaClockSeconds.value = tc.initialSeconds
+        _timeoutBanner.value = null
         _aiThinking.value = false
         _aiStatusBanner.value = null
         _aiErrorBanner.value = null
@@ -209,6 +282,48 @@ class WarChessViewModel(
         _undoStack.clear()
         hasRecordedCurrentMatch = false
         _boardState.value = WarChessEngine.createInitialState()
+    }
+
+    private fun startClockIfNeeded() {
+        val tc = _activeTimeControl.value
+        if (tc == TimeControlMode.NO_LIMIT) return
+        if (clockJob?.isActive == true) return
+        clockJob = viewModelScope.launch {
+            while (_boardState.value.outcome == GameOutcome.ONGOING && _timeoutBanner.value == null) {
+                delay(1000L)
+                if (_boardState.value.outcome != GameOutcome.ONGOING || _timeoutBanner.value != null) break
+                val turn = _boardState.value.turn
+                if (turn == PieceColor.ALPHA) {
+                    val next = (_alphaClockSeconds.value - 1).coerceAtLeast(0)
+                    _alphaClockSeconds.value = next
+                    if (next == 0) {
+                        handleClockFlagged(PieceColor.ALPHA)
+                        break
+                    }
+                } else {
+                    val next = (_omegaClockSeconds.value - 1).coerceAtLeast(0)
+                    _omegaClockSeconds.value = next
+                    if (next == 0) {
+                        handleClockFlagged(PieceColor.OMEGA)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleClockFlagged(flaggedSide: PieceColor) {
+        aiJob?.cancel()
+        _aiThinking.value = false
+        val outcome = if (flaggedSide == PieceColor.ALPHA) GameOutcome.OMEGA_WIN else GameOutcome.ALPHA_WIN
+        _timeoutBanner.value = if (flaggedSide == PieceColor.ALPHA) {
+            "زمان نیروهای آلفا به پایان رسید!"
+        } else {
+            "زمان لژیون امگا به پایان رسید! پیروزی آلفا."
+        }
+        val finalState = _boardState.value.copy(outcome = outcome)
+        _boardState.value = finalState
+        handleMatchCompleted(finalState)
     }
 
     fun undoLastTurn() {
@@ -224,6 +339,7 @@ class WarChessViewModel(
         _legalMovesForSelected.value = emptyList()
         _aiStatusBanner.value = null
         _aiErrorBanner.value = null
+        _timeoutBanner.value = null
         hasRecordedCurrentMatch = false
     }
 
@@ -286,11 +402,16 @@ class WarChessViewModel(
             isCapture = move.captured != null || move.isEnPassant
         )
 
+        if (_activeTimeControl.value != TimeControlMode.NO_LIMIT && next.outcome == GameOutcome.ONGOING) {
+            startClockIfNeeded()
+        }
+
         if (_gameMode.value == GameMode.LOCAL_PVP && localStats.value.autoFlipInPvp && next.outcome == GameOutcome.ONGOING) {
             _boardFlipped.value = next.turn == PieceColor.OMEGA
         }
 
         if (next.outcome != GameOutcome.ONGOING) {
+            clockJob?.cancel()
             handleMatchCompleted(next)
             return
         }
@@ -368,13 +489,14 @@ class WarChessViewModel(
             else -> "DRAW"
         }
 
+        val timeMode = _activeTimeControl.value
         viewModelScope.launch {
-            localPrefs.recordMatchResult(outcomeCode)
+            localPrefs.recordMatchResult(outcomeCode, timeMode)
             if (auth.currentUser != null) {
                 val latest = localStats.value
                 val commanderName = auth.currentUser?.displayName ?: "فرمانده آلفا"
                 val pgn = finalState.moveHistory.joinToString(" ") { it.toUci() }
-                val note = _aiStatusBanner.value
+                val note = _aiStatusBanner.value ?: _timeoutBanner.value
                 val syncProfile = cloudSync.syncProfileStats(
                     commanderName = commanderName,
                     wins = latest.wins,

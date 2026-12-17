@@ -4,6 +4,7 @@ import com.example.chess.AiDifficulty
 import com.example.chess.GameOutcome
 import com.example.chess.OfflineTacticalAi
 import com.example.chess.PieceColor
+import com.example.chess.TacticalTrainingCatalog
 import com.example.chess.WarChessEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -41,5 +42,31 @@ class WarChessEngineTest {
         val reply = OfflineTacticalAi.chooseBestMove(state, AiDifficulty.TACTICAL)
         assertNotNull(reply)
         assertTrue(WarChessEngine.getLegalMoves(state).contains(reply))
+    }
+
+    @Test
+    fun fenRoundTripAndTrainingCatalogAreValid() {
+        val initial = WarChessEngine.createInitialState()
+        val fen = WarChessEngine.toFen(initial)
+        val parsed = WarChessEngine.fromFen(fen)
+        assertEquals(fen, WarChessEngine.toFen(parsed))
+
+        for (puzzle in TacticalTrainingCatalog.verifiedPuzzles) {
+            val pState = WarChessEngine.fromFen(puzzle.fen)
+            assertEquals("Puzzle ${puzzle.id} should be ongoing", GameOutcome.ONGOING, pState.outcome)
+            val solMove = WarChessEngine.findMoveByUci(pState, puzzle.solutionUci)
+            assertNotNull("Puzzle ${puzzle.id} solution ${puzzle.solutionUci} must be legal", solMove)
+            val after = WarChessEngine.applyMove(pState, solMove!!)
+            assertTrue(
+                "Puzzle ${puzzle.id} solution should check, mate, or capture",
+                after.outcome == GameOutcome.ALPHA_WIN || after.isInCheck || solMove.captured != null
+            )
+        }
+
+        for (endgame in TacticalTrainingCatalog.endgames) {
+            val eState = WarChessEngine.fromFen(endgame.fen)
+            assertEquals("Endgame ${endgame.id} should be ongoing", GameOutcome.ONGOING, eState.outcome)
+            assertTrue(WarChessEngine.getLegalMoves(eState).isNotEmpty())
+        }
     }
 }

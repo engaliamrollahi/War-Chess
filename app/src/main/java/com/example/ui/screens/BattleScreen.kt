@@ -2,16 +2,20 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,10 +31,13 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +45,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -49,7 +57,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,9 +65,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,12 +79,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ai.AdvisorStreamState
+import com.example.chess.BoardViewMode
 import com.example.chess.ChessMove
+import com.example.chess.ChessPiece
 import com.example.chess.GameMode
 import com.example.chess.GameOutcome
 import com.example.chess.PieceColor
 import com.example.chess.PieceType
+import com.example.chess.TimeControlMode
+import com.example.ui.board.WarChessBoard2D
 import com.example.ui.board.WarChessBoard3D
+import com.example.ui.board.piece2dDrawableRes
+import com.example.ui.theme.ChessGreen
+import com.example.ui.theme.OmegaCrimson
 import com.example.ui.viewmodel.WarChessViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,6 +102,10 @@ fun BattleScreen(
 ) {
     val boardState by viewModel.boardState.collectAsStateWithLifecycle()
     val gameMode by viewModel.gameMode.collectAsStateWithLifecycle()
+    val activeTimeControl by viewModel.activeTimeControl.collectAsStateWithLifecycle()
+    val alphaClock by viewModel.alphaClockSeconds.collectAsStateWithLifecycle()
+    val omegaClock by viewModel.omegaClockSeconds.collectAsStateWithLifecycle()
+    val timeoutBanner by viewModel.timeoutBanner.collectAsStateWithLifecycle()
     val selectedSquare by viewModel.selectedSquare.collectAsStateWithLifecycle()
     val legalMoves by viewModel.legalMovesForSelected.collectAsStateWithLifecycle()
     val promotionChoices by viewModel.pendingPromotionChoices.collectAsStateWithLifecycle()
@@ -109,145 +131,280 @@ fun BattleScreen(
 
     val lastMove = boardState.moveHistory.lastOrNull()
     val selectedPiece = selectedSquare?.let { boardState.board[it.index] }
+    val viewMode = localStats.boardViewMode
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Mode selector strip
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 2.dp)
+            // Top bar: Mode selector chips + Instant 2D / 3D board toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(GameMode.entries) { mode ->
-                    val selected = gameMode == mode
-                    FilterChip(
-                        selected = selected,
-                        onClick = { viewModel.selectMode(mode) },
-                        modifier = Modifier.testTag("mode_chip_${mode.name.lowercase()}"),
-                        label = {
-                            Text(
-                                text = mode.persianLabel,
-                                style = MaterialTheme.typography.labelLarge
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(horizontal = 2.dp)
+                ) {
+                    items(GameMode.entries) { mode ->
+                        val selected = gameMode == mode
+                        FilterChip(
+                            selected = selected,
+                            onClick = { viewModel.selectMode(mode) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("mode_chip_${mode.name.lowercase()}"),
+                            label = {
+                                Text(
+                                    text = mode.persianLabel,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                selectedLabelColor = MaterialTheme.colorScheme.primary
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                            selectedLabelColor = MaterialTheme.colorScheme.primary
                         )
-                    )
+                    }
                 }
+
+                val is3D = viewMode == BoardViewMode.VIEW_3D
+                FilterChip(
+                    selected = true,
+                    onClick = {
+                        viewModel.setBoardViewMode(
+                            if (is3D) BoardViewMode.VIEW_2D else BoardViewMode.VIEW_3D
+                        )
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("toggle_board_2d_3d"),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (is3D) Icons.Filled.ViewInAr else Icons.Filled.GridOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = if (is3D) {
+                                stringResource(R.string.view_mode_3d)
+                            } else {
+                                stringResource(R.string.view_mode_2d)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.24f),
+                        selectedLabelColor = MaterialTheme.colorScheme.secondary,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.secondary
+                    )
+                )
             }
 
-            // Tactical Turn & Unit Status HUD
+            // Chess.com-style Opponent Commander Bar + Live Chess Clocks
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        val turnColor = if (boardState.turn == PieceColor.ALPHA) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .background(turnColor, CircleShape)
-                        )
-                        Column {
-                            Text(
-                                text = when {
-                                    boardState.outcome != GameOutcome.ONGOING -> outcomeHeadline(boardState.outcome)
-                                    boardState.turn == PieceColor.ALPHA -> "نوبت نیروهای آلفا (شما)"
-                                    gameMode == GameMode.GEMINI_AI -> "نوبت فرمانده جمنای (امگا)"
-                                    gameMode == GameMode.OFFLINE_AI -> "نوبت هوش مصنوعی آفلاین (امگا)"
-                                    else -> "نوبت لژیون امگا (بازیکن ۲)"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (selectedPiece != null) {
-                                    "${selectedPiece.type.persianName}: ${selectedPiece.type.weaponName}"
-                                } else {
-                                    "حرکت ${boardState.fullMoveNumber} • سطح: ${localStats.difficulty.persianLabel}"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    if (boardState.isInCheck && boardState.outcome == GameOutcome.ONGOING) {
                         Surface(
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (boardState.turn == PieceColor.OMEGA) OmegaCrimson else MaterialTheme.colorScheme.outline
+                            ),
+                            modifier = Modifier.size(46.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(
+                                    id = piece2dDrawableRes(ChessPiece(PieceType.KING, PieceColor.OMEGA))
+                                ),
+                                contentDescription = "فرمانده امگا",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(3.dp)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Warning,
-                                    contentDescription = "وضعیت کیش",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
+                                val turnColor = if (boardState.turn == PieceColor.ALPHA) {
+                                    ChessGreen
+                                } else {
+                                    OmegaCrimson
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .background(turnColor, CircleShape)
                                 )
                                 Text(
-                                    text = "کیش!",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.error
+                                    text = when {
+                                        boardState.outcome != GameOutcome.ONGOING -> outcomeHeadline(boardState.outcome)
+                                        boardState.turn == PieceColor.ALPHA -> "نوبت آلفا (شما)"
+                                        gameMode == GameMode.GEMINI_AI -> "نوبت فرمانده جمنای"
+                                        gameMode == GameMode.OFFLINE_AI -> "نوبت هوش مصنوعی"
+                                        else -> "نوبت بازیکن ۲ (امگا)"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "• حرکت ${boardState.fullMoveNumber}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                            ) {
+                                val dialogueText = when {
+                                    !timeoutBanner.isNullOrBlank() -> timeoutBanner.orEmpty()
+                                    !aiStatusBanner.isNullOrBlank() -> aiStatusBanner.orEmpty()
+                                    selectedPiece != null -> "${selectedPiece.type.persianName}: مسلح به ${selectedPiece.type.weaponName}"
+                                    boardState.isInCheck && boardState.outcome == GameOutcome.ONGOING -> "کیش! فرمانده کل زیر آتش مستقیم است!"
+                                    aiThinking -> "در حال محاسبه خطوط آتش و شلیک..."
+                                    boardState.turn == PieceColor.ALPHA -> "فرمانده، یگان خود را برای پیشروی انتخاب کنید."
+                                    else -> "آرایش دفاعی آماده است..."
+                                }
+                                Text(
+                                    text = dialogueText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (!aiStatusBanner.isNullOrBlank()) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         }
-                    }
-                }
-                if (aiThinking) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
 
-            // AI Status or Error Banner
-            AnimatedVisibility(visible = aiStatusBanner != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                ) {
-                    Text(
-                        text = aiStatusBanner.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                        // Compact Clock Badge (cycles Rapid -> Blitz -> Bullet -> No Limit on tap, or shows live time)
+                        Surface(
+                            color = if (activeTimeControl != TimeControlMode.NO_LIMIT) {
+                                MaterialTheme.colorScheme.surface
+                            } else {
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (activeTimeControl != TimeControlMode.NO_LIMIT) ChessGreen else MaterialTheme.colorScheme.outline
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clickable {
+                                    val all = TimeControlMode.entries
+                                    val next = all[(all.indexOf(activeTimeControl) + 1) % all.size]
+                                    viewModel.setTimeControl(next)
+                                }
+                                .testTag("cycle_time_control_btn")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                if (activeTimeControl == TimeControlMode.NO_LIMIT) {
+                                    Icon(
+                                        Icons.Filled.Timer,
+                                        contentDescription = "تغییر ساعت بازی",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "بدون زمان",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    Text(
+                                        text = "شما: ${formatClock(alphaClock)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (boardState.turn == PieceColor.ALPHA) ChessGreen else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "حریف: ${formatClock(omegaClock)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (boardState.turn == PieceColor.OMEGA) OmegaCrimson else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (boardState.isInCheck && boardState.outcome == GameOutcome.ONGOING) {
+                            Surface(
+                                color = OmegaCrimson.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, OmegaCrimson)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Warning,
+                                        contentDescription = "وضعیت کیش",
+                                        tint = OmegaCrimson,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "کیش!",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = OmegaCrimson
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (aiThinking) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 
@@ -261,7 +418,7 @@ fun BattleScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -274,7 +431,9 @@ fun BattleScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         TextButton(
                             onClick = { viewModel.retryGeminiTurn() },
-                            modifier = Modifier.testTag("retry_gemini_button")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("retry_gemini_button")
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
@@ -285,33 +444,62 @@ fun BattleScreen(
             }
         }
 
-        // 3D Tactical Arena Canvas
+        // Arena Container: Switchable 3D Canyon Battlefield OR 2D Tactical Chessboard
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .widthIn(max = 720.dp)
-                .padding(vertical = 6.dp)
+                .padding(vertical = 6.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Card(
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background)
-            ) {
-                WarChessBoard3D(
-                    boardState = boardState,
-                    selectedSquare = selectedSquare,
-                    legalMoves = legalMoves,
-                    lastMove = lastMove,
-                    combatEffect = combatEffect,
-                    combatVfxEnabled = localStats.combatVfxEnabled,
-                    cameraTiltDegrees = localStats.cameraTiltDegrees,
-                    flipped = flipped,
-                    contentDescriptionText = stringResource(R.string.cd_board_3d),
-                    onSquareTapped = { sq -> viewModel.onSquareTapped(sq) },
-                    modifier = Modifier.testTag("warchess_board_3d")
-                )
+            if (viewMode == BoardViewMode.VIEW_3D) {
+                Card(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background)
+                ) {
+                    WarChessBoard3D(
+                        boardState = boardState,
+                        selectedSquare = selectedSquare,
+                        legalMoves = legalMoves,
+                        lastMove = lastMove,
+                        combatEffect = combatEffect,
+                        combatVfxEnabled = localStats.combatVfxEnabled,
+                        cameraTiltDegrees = localStats.cameraTiltDegrees,
+                        flipped = flipped,
+                        contentDescriptionText = stringResource(R.string.cd_board_3d),
+                        onSquareTapped = { sq -> viewModel.onSquareTapped(sq) },
+                        boardTheme = localStats.boardTheme,
+                        modifier = Modifier.testTag("warchess_board_3d")
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                        .padding(6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    WarChessBoard2D(
+                        boardState = boardState,
+                        selectedSquare = selectedSquare,
+                        legalMoves = legalMoves,
+                        lastMove = lastMove,
+                        combatEffect = combatEffect,
+                        combatVfxEnabled = localStats.combatVfxEnabled,
+                        flipped = flipped,
+                        contentDescriptionText = stringResource(R.string.cd_board_2d),
+                        onSquareTapped = { sq -> viewModel.onSquareTapped(sq) },
+                        boardTheme = localStats.boardTheme,
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .testTag("warchess_board_2d")
+                    )
+                }
             }
         }
 
@@ -320,7 +508,7 @@ fun BattleScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 720.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (boardState.capturedByAlpha.isNotEmpty() || boardState.capturedByOmega.isNotEmpty()) {
                 Row(
@@ -359,10 +547,11 @@ fun BattleScreen(
                     },
                     modifier = Modifier
                         .weight(1.3f)
+                        .heightIn(min = 48.dp)
                         .testTag("gemini_advisor_button"),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = ChessGreen,
+                        contentColor = Color.White
                     )
                 ) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -379,6 +568,7 @@ fun BattleScreen(
                     enabled = !aiThinking && boardState.moveHistory.isNotEmpty(),
                     modifier = Modifier
                         .weight(0.9f)
+                        .heightIn(min = 48.dp)
                         .testTag("undo_move_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -429,6 +619,7 @@ fun BattleScreen(
                             onClick = { viewModel.choosePromotionMove(move) },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .testTag("promo_${promoType.name.lowercase()}")
                         ) {
                             Text("${promoType.persianName} (${promoType.weaponName})")
@@ -453,7 +644,7 @@ fun BattleScreen(
                     imageVector = Icons.Filled.Shield,
                     contentDescription = null,
                     tint = if (boardState.outcome == GameOutcome.ALPHA_WIN) {
-                        MaterialTheme.colorScheme.tertiary
+                        ChessGreen
                     } else {
                         MaterialTheme.colorScheme.secondary
                     }
@@ -462,14 +653,23 @@ fun BattleScreen(
             title = { Text(outcomeHeadline(boardState.outcome)) },
             text = {
                 Text(
-                    "نبرد در ${boardState.moveHistory.size} حرکت به پایان رسید. آمار شما ذخیره شد.",
+                    buildString {
+                        if (!timeoutBanner.isNullOrBlank()) {
+                            append(timeoutBanner)
+                            append(" ")
+                        }
+                        append("نبرد در ${boardState.moveHistory.size} حرکت به پایان رسید. آمار شما ذخیره شد.")
+                    },
                     style = MaterialTheme.typography.bodyLarge
                 )
             },
             confirmButton = {
                 Button(
                     onClick = { viewModel.startNewGame() },
-                    modifier = Modifier.testTag("play_again_button")
+                    colors = ButtonDefaults.buttonColors(containerColor = ChessGreen, contentColor = Color.White),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("play_again_button")
                 ) {
                     Text("شروع نبرد جدید")
                 }
@@ -565,7 +765,10 @@ fun BattleScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(state.message, style = MaterialTheme.typography.bodyMedium)
-                                Button(onClick = { viewModel.requestGeminiAdvice() }) {
+                                Button(
+                                    onClick = { viewModel.requestGeminiAdvice() },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
                                     Text("تحلیل مجدد")
                                 }
                             }
@@ -578,10 +781,17 @@ fun BattleScreen(
     }
 }
 
+private fun formatClock(seconds: Int): String {
+    val safe = seconds.coerceAtLeast(0)
+    val mins = safe / 60
+    val secs = safe % 60
+    return "%02d:%02d".format(mins, secs)
+}
+
 private fun outcomeHeadline(outcome: GameOutcome): String = when (outcome) {
     GameOutcome.ONGOING -> "نبرد در جریان"
-    GameOutcome.ALPHA_WIN -> "پیروزی نیروهای آلفا! (کیش و مات)"
-    GameOutcome.OMEGA_WIN -> "پیروزی لژیون امگا! (کیش و مات)"
+    GameOutcome.ALPHA_WIN -> "پیروزی نیروهای آلفا!"
+    GameOutcome.OMEGA_WIN -> "پیروزی لژیون امگا!"
     GameOutcome.DRAW_STALEMATE -> "تساوی (پات)"
     GameOutcome.DRAW_INSUFFICIENT -> "تساوی (نیروی ناکافی)"
     GameOutcome.DRAW_FIFTY_MOVE -> "تساوی (قانون ۵۰ حرکت)"

@@ -116,6 +116,66 @@ object WarChessEngine {
         return sb.toString()
     }
 
+    fun fromFen(fen: String): GameBoardState {
+        val parts = fen.trim().split(Regex("\\s+"))
+        val board = MutableList<ChessPiece?>(64) { null }
+        val ranks = parts.getOrNull(0).orEmpty().split('/')
+        for (row in 0..7) {
+            val rankStr = ranks.getOrNull(row) ?: continue
+            var col = 0
+            for (ch in rankStr) {
+                if (col > 7) break
+                if (ch.isDigit()) {
+                    col += ch.digitToInt()
+                } else {
+                    val color = if (ch.isUpperCase()) PieceColor.ALPHA else PieceColor.OMEGA
+                    val type = when (ch.uppercaseChar()) {
+                        'P' -> PieceType.PAWN
+                        'N' -> PieceType.KNIGHT
+                        'B' -> PieceType.BISHOP
+                        'R' -> PieceType.ROOK
+                        'Q' -> PieceType.QUEEN
+                        'K' -> PieceType.KING
+                        else -> null
+                    }
+                    if (type != null) {
+                        board[row * 8 + col] = ChessPiece(type, color)
+                    }
+                    col++
+                }
+            }
+        }
+        val turn = if (parts.getOrNull(1) == "b") PieceColor.OMEGA else PieceColor.ALPHA
+        val castleStr = parts.getOrNull(2).orEmpty()
+        val castling = CastlingRights(
+            alphaKingSide = 'K' in castleStr,
+            alphaQueenSide = 'Q' in castleStr,
+            omegaKingSide = 'k' in castleStr,
+            omegaQueenSide = 'q' in castleStr
+        )
+        val ep = parts.getOrNull(3)?.takeIf { it != "-" }?.let { Square.fromAlgebraic(it) }
+        val halfMove = parts.getOrNull(4)?.toIntOrNull() ?: 0
+        val fullMove = parts.getOrNull(5)?.toIntOrNull() ?: 1
+        val base = GameBoardState(
+            board = board,
+            turn = turn,
+            castling = castling,
+            enPassantTarget = ep,
+            halfMoveClock = halfMove,
+            fullMoveNumber = fullMove
+        )
+        val inCheck = isKingInCheck(base.board, turn)
+        val legal = generatePseudoLegalMoves(base, turn).filter { candidate ->
+            !isKingInCheck(applyMoveRaw(base, candidate).board, turn)
+        }
+        val outcome = when {
+            legal.isEmpty() && inCheck -> if (turn == PieceColor.ALPHA) GameOutcome.OMEGA_WIN else GameOutcome.ALPHA_WIN
+            legal.isEmpty() -> GameOutcome.DRAW_STALEMATE
+            else -> GameOutcome.ONGOING
+        }
+        return base.copy(isInCheck = inCheck, outcome = outcome)
+    }
+
     private fun applyMoveRaw(state: GameBoardState, move: ChessMove): GameBoardState {
         val nextBoard = state.board.toMutableList()
         nextBoard[move.from.index] = null
