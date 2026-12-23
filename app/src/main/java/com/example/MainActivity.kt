@@ -9,7 +9,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,25 +17,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MilitaryTech
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MilitaryTech
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -56,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,6 +66,7 @@ import com.example.ui.screens.GuideScreen
 import com.example.ui.screens.GuideSubTab
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SettingsSection
 import com.example.ui.theme.ChessGreen
 import com.example.ui.theme.LeatherBackdrop
 import com.example.ui.theme.MahoganyVoid
@@ -86,17 +74,12 @@ import com.example.ui.theme.RoyalGold
 import com.example.ui.theme.WarChessTheme
 import com.example.ui.viewmodel.WarChessViewModel
 
-private enum class WarChessTab(
-    val titleRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
-) {
-    HOME(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-    BATTLE(R.string.tab_battle, Icons.Filled.MilitaryTech, Icons.Outlined.MilitaryTech, "nav_battle"),
-    GUIDE(R.string.tab_guide, Icons.Filled.MenuBook, Icons.Outlined.MenuBook, "nav_guide"),
-    SETTINGS(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings"),
-    ABOUT(R.string.tab_about, Icons.Filled.Info, Icons.Outlined.Info, "nav_about")
+private enum class AppDestination {
+    HOME,
+    BATTLE,
+    GUIDE,
+    SETTINGS,
+    ABOUT
 }
 
 class MainActivity : ComponentActivity() {
@@ -138,8 +121,11 @@ fun WarChessApp() {
         }
     )
 
-    var currentTab by rememberSaveable { mutableStateOf(WarChessTab.HOME) }
-    var requestedGuideSubTab by rememberSaveable { mutableStateOf(GuideSubTab.UNITS) }
+    var destination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
+    var activeGuideSection by rememberSaveable { mutableStateOf(GuideSubTab.UNITS) }
+    var activeSettingsSection by rememberSaveable { mutableStateOf(SettingsSection.OVERVIEW) }
+    var settingsOpenedDirectly by rememberSaveable { mutableStateOf(false) }
+
     val localStats by vm.localStats.collectAsStateWithLifecycle()
     val playUpdateState by vm.playUpdateState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -160,24 +146,49 @@ fun WarChessApp() {
         }
     }
 
-    if (currentTab != WarChessTab.HOME) {
-        BackHandler { currentTab = WarChessTab.HOME }
+    val handleBackNavigation: () -> Unit = {
+        when (destination) {
+            AppDestination.HOME -> Unit
+            AppDestination.SETTINGS -> {
+                if (activeSettingsSection != SettingsSection.OVERVIEW && !settingsOpenedDirectly) {
+                    activeSettingsSection = SettingsSection.OVERVIEW
+                } else {
+                    destination = AppDestination.HOME
+                    settingsOpenedDirectly = false
+                }
+            }
+            AppDestination.BATTLE,
+            AppDestination.GUIDE,
+            AppDestination.ABOUT -> {
+                destination = AppDestination.HOME
+            }
+        }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 680.dp
+    if (destination != AppDestination.HOME) {
+        BackHandler(onBack = handleBackNavigation)
+    }
 
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    Snackbar(snackbarData = data)
-                }
-            },
-            topBar = {
-                CenterAlignedTopAppBar(
-                    navigationIcon = {
+    val topBarTitle = when (destination) {
+        AppDestination.HOME -> stringResource(R.string.app_name)
+        AppDestination.BATTLE -> "میدان نبرد"
+        AppDestination.GUIDE -> activeGuideSection.label
+        AppDestination.SETTINGS -> activeSettingsSection.title
+        AppDestination.ABOUT -> "درباره و دستاوردها"
+    }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(snackbarData = data)
+            }
+        },
+        topBar = {
+            CenterAlignedTopAppBar(
+                navigationIcon = {
+                    if (destination == AppDestination.HOME) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(10.dp),
@@ -191,132 +202,116 @@ fun WarChessApp() {
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
-                    },
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    } else {
+                        IconButton(
+                            onClick = handleBackNavigation,
+                            modifier = Modifier.testTag("topbar_back_button")
                         ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "بازگشت",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (destination == AppDestination.HOME) {
                             Icon(
                                 imageVector = Icons.Filled.MilitaryTech,
                                 contentDescription = null,
                                 tint = ChessGreen,
                                 modifier = Modifier.size(22.dp)
                             )
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                        }
+                        Text(
+                            text = topBarTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                },
+                actions = {
+                    if (destination == AppDestination.BATTLE) {
+                        IconButton(
+                            onClick = {
+                                activeSettingsSection = SettingsSection.OVERVIEW
+                                settingsOpenedDirectly = false
+                                destination = AppDestination.SETTINGS
+                            },
+                            modifier = Modifier.testTag("battle_quick_settings_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = "تنظیمات نبرد",
+                                tint = Color.White
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MahoganyVoid.copy(alpha = 0.92f),
-                        titleContentColor = Color.White
-                    )
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MahoganyVoid.copy(alpha = 0.92f),
+                    titleContentColor = Color.White
                 )
-            },
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        containerColor = MahoganyVoid.copy(alpha = 0.96f)
-                    ) {
-                        WarChessTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                modifier = Modifier.testTag(tab.testTag),
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = ChessGreen,
-                                    selectedTextColor = ChessGreen,
-                                    indicatorColor = ChessGreen.copy(alpha = 0.16f),
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.titleRes)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(tab.titleRes),
-                                        maxLines = 1
-                                    )
-                                }
-                            )
-                        }
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (destination) {
+                AppDestination.HOME -> HomeScreen(
+                    viewModel = vm,
+                    onNavigateToBattle = { destination = AppDestination.BATTLE },
+                    onNavigateToGuide = { section ->
+                        activeGuideSection = section
+                        destination = AppDestination.GUIDE
+                    },
+                    onNavigateToSettings = { section ->
+                        activeSettingsSection = section
+                        settingsOpenedDirectly = section != SettingsSection.OVERVIEW
+                        destination = AppDestination.SETTINGS
+                    },
+                    onNavigateToAbout = { destination = AppDestination.ABOUT }
+                )
+                AppDestination.BATTLE -> BattleScreen(viewModel = vm)
+                AppDestination.GUIDE -> GuideScreen(
+                    viewModel = vm,
+                    activeSection = activeGuideSection,
+                    onSelectSection = { activeGuideSection = it },
+                    onLaunchEndgame = { scenario ->
+                        vm.startEndgameDrill(scenario)
+                        destination = AppDestination.BATTLE
                     }
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = MahoganyVoid.copy(alpha = 0.95f)
-                    ) {
-                        WarChessTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { currentTab = tab },
-                                modifier = Modifier.testTag(tab.testTag),
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.titleRes)
-                                    )
-                                },
-                                label = { Text(stringResource(tab.titleRes)) }
-                            )
-                        }
+                )
+                AppDestination.SETTINGS -> SettingsScreen(
+                    viewModel = vm,
+                    playUpdateLauncher = playUpdateLauncher,
+                    activeSection = activeSettingsSection,
+                    onSelectSection = { section ->
+                        activeSettingsSection = section
+                        settingsOpenedDirectly = false
                     }
-                }
-
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    when (currentTab) {
-                        WarChessTab.HOME -> HomeScreen(
-                            viewModel = vm,
-                            onNavigateToBattle = { currentTab = WarChessTab.BATTLE },
-                            onNavigateToPuzzles = {
-                                requestedGuideSubTab = GuideSubTab.PUZZLES
-                                currentTab = WarChessTab.GUIDE
-                            },
-                            onNavigateToEndgames = {
-                                requestedGuideSubTab = GuideSubTab.ENDGAMES
-                                currentTab = WarChessTab.GUIDE
-                            }
-                        )
-                        WarChessTab.BATTLE -> BattleScreen(viewModel = vm)
-                        WarChessTab.GUIDE -> GuideScreen(
-                            viewModel = vm,
-                            initialSubTab = requestedGuideSubTab,
-                            onLaunchEndgame = { scenario ->
-                                vm.startEndgameDrill(scenario)
-                                currentTab = WarChessTab.BATTLE
-                            }
-                        )
-                        WarChessTab.SETTINGS -> SettingsScreen(
-                            viewModel = vm,
-                            playUpdateLauncher = playUpdateLauncher
-                        )
-                        WarChessTab.ABOUT -> AboutScreen(
-                            viewModel = vm,
-                            onNavigateToGuide = {
-                                requestedGuideSubTab = GuideSubTab.UNITS
-                                currentTab = WarChessTab.GUIDE
-                            },
-                            onNavigateToSettings = { currentTab = WarChessTab.SETTINGS }
-                        )
+                )
+                AppDestination.ABOUT -> AboutScreen(
+                    viewModel = vm,
+                    onNavigateToGuide = {
+                        activeGuideSection = GuideSubTab.UNITS
+                        destination = AppDestination.GUIDE
+                    },
+                    onNavigateToSettings = {
+                        activeSettingsSection = SettingsSection.OVERVIEW
+                        settingsOpenedDirectly = false
+                        destination = AppDestination.SETTINGS
                     }
-                }
+                )
             }
         }
     }

@@ -81,7 +81,9 @@ fun ArmyCustomizationSection(
     omegaLoadout: FactionCustomization,
     preferredEnvironment: BattleEnvironment,
     resolvedEnvironment: ResolvedBattleEnvironment,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showEnvironment: Boolean = true,
+    showArmy: Boolean = true
 ) {
     var selectedSideName by rememberSaveable { mutableStateOf(PieceColor.ALPHA.name) }
     var targetPieceName by rememberSaveable { mutableStateOf("ALL") }
@@ -96,6 +98,7 @@ fun ArmyCustomizationSection(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Battlefield Environment Customization + Domain Locks
+        if (showEnvironment) {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -195,10 +198,20 @@ fun ArmyCustomizationSection(
                         )
                     }
                 }
+
+                if (resolvedEnvironment.domainLock != DomainLockState.SEA_LOCKED) {
+                    Text(
+                        text = "نکته: برای فعال‌سازی و قفل زمینه «دریا»، از بخش شخصی‌سازی ارتش حداقل یک کشتی جنگی انتخاب کنید.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
+        }
         }
 
         // 2. Per-Side Piece, Color, Mode, Country, War, Game & Category Customization
+        if (showArmy) {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -601,6 +614,7 @@ fun ArmyCustomizationSection(
                     }
                 }
             }
+        }
         }
     }
 }

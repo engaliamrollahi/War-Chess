@@ -95,11 +95,11 @@ enum class GuideSubTab(val label: String, val icon: ImageVector) {
 @Composable
 fun GuideScreen(
     viewModel: WarChessViewModel? = null,
-    initialSubTab: GuideSubTab = GuideSubTab.UNITS,
+    activeSection: GuideSubTab = GuideSubTab.UNITS,
+    onSelectSection: (GuideSubTab) -> Unit = {},
     onLaunchEndgame: (EndgameScenario) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedSubTab by rememberSaveable(initialSubTab) { mutableStateOf(initialSubTab) }
     val localStats = viewModel?.localStats?.collectAsStateWithLifecycle()?.value
 
     Column(
@@ -115,27 +115,7 @@ fun GuideScreen(
                 .widthIn(max = 720.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Sub-tab selector (Learn + Guide)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 2.dp)
-            ) {
-                items(GuideSubTab.entries) { subTab ->
-                    FilterChip(
-                        selected = selectedSubTab == subTab,
-                        onClick = { selectedSubTab = subTab },
-                        leadingIcon = {
-                            Icon(subTab.icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                        },
-                        label = { Text(subTab.label, style = MaterialTheme.typography.labelLarge) },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("guide_subtab_${subTab.name.lowercase()}")
-                    )
-                }
-            }
-
-            when (selectedSubTab) {
+            when (activeSection) {
                 GuideSubTab.UNITS -> UnitsAndRulesGuideSection()
                 GuideSubTab.PUZZLES -> TacticalPuzzlesSection(
                     boardTheme = localStats?.boardTheme ?: BoardTheme.CLASSIC_GREEN,
@@ -667,23 +647,23 @@ private fun UnitsAndRulesGuideSection() {
 
         GuideRuleCard(
             icon = Icons.Filled.ViewInAr,
-            title = "شخصی‌سازی کامل دو طرف، رنگ‌ها و زمینه نبرد",
-            body = "در تب تنظیمات می‌توانید رنگ، دسته مهره (پیاده، خودرو زرهی، هلیکوپتر، هواپیما، کشتی) و فیلترهای پیش‌فرض، کشورها (ایران، روسیه، آمریکا، چین)، جنگ‌های تاریخی با تفکیک کشورها (WWI، WWII، ایران و عراق) و بازی‌های Call of Duty و Battlefield را برای هر دو طرف سفید و مشکی تعیین کنید."
+            title = "منوی اصلی یکپارچه بدون تب و تنظیمات مجزا",
+            body = "در نسخه جدید نوار تب‌های پایین حذف شده و تمام بخش‌ها (میدان نبرد، شخصی‌سازی ارتش و رنگ‌ها، زمینه نبرد، ظاهر صفحه، ساعت و هوش مصنوعی، معماها، آخر بازی، بینش صفحه، آپدیت ابری و درباره) مستقیماً از صفحه اصلی در بخش اختصاصی خودشان باز می‌شوند."
         )
         GuideRuleCard(
             icon = Icons.Filled.Security,
-            title = "قفل هوشمند زمینه (دریا و ارتفاع بالا)",
-            body = "با تجهیز کشتی، زمین نبرد روی دریا قفل می‌شود و در حضور هواپیما یا هلیکوپتر، میدان در ارتفاع بالا (مثلاً بالای درختان جنگل و ابرها) نمایش داده می‌شود."
+            title = "شخصی‌سازی کامل دو طرف و قفل هوشمند محیط",
+            body = "در بخش شخصی‌سازی ارتش می‌توانید رنگ تیم، ۵ رده نظامی (پیاده، خودرو زرهی، هلیکوپتر، هواپیما، کشتی) و فیلترهای کشور، جنگ تاریخی و بازی‌های محبوب را تنظیم کنید. با انتخاب کشتی زمینه روی دریا قفل می‌شود و در حضور یگان‌های پروازی نبرد به ارتفاع بالا منتقل می‌گردد."
         )
         GuideRuleCard(
             icon = Icons.Filled.Timer,
             title = "ساعت شطرنج واقعی (Rapid / Blitz / Bullet)",
-            body = "از تب خانه یا تنظیمات می‌توانید بازی‌های زمان‌دار ۱۰ دقیقه‌ای، ۳ دقیقه‌ای یا ۱ دقیقه‌ای را با رتبه‌بندی مجزا تجربه کنید."
+            body = "از کارت‌های رتبه‌بندی صفحه اصلی یا تنظیمات بازی و هوش مصنوعی می‌توانید بازی‌های زمان‌دار ۱۰، ۳ و ۱ دقیقه‌ای را انتخاب کنید."
         )
         GuideRuleCard(
             icon = Icons.Filled.HelpOutline,
-            title = "بخش تمرین، معما و بینش صفحه",
-            body = "در بالای همین تب می‌توانید معماهای تاکتیکی، سناریوهای آخر بازی و چالش ۳۰ ثانیه‌ای شناخت مختصات صفحه را تمرین کنید."
+            title = "بخش آموزش، معما، آخر بازی و بینش صفحه",
+            body = "هر یک از بخش‌های معماهای تاکتیکی، آخر بازی، راهنمای یگان‌ها و چالش بینش مختصات مستقیماً از صفحه اصلی در دسترس است."
         )
         GuideRuleCard(
             icon = Icons.Filled.AutoAwesome,
