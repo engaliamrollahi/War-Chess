@@ -158,12 +158,12 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "مدیریت بخش‌های تنظیمات",
+                        text = "مدیریت بخش‌های تنظیمات (نسخه 1.6.0)",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "هر قابلیت در تنظیمات اختصاصی خودش دسته‌بندی شده است:",
+                        text = "هر قابلیت در بخش تنظیمات اختصاصی خودش قرار دارد و تمام تغییرات به‌صورت خودکار ذخیره می‌شوند:",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

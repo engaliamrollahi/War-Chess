@@ -493,7 +493,7 @@ private fun UnitsAndRulesGuideSection() {
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "معرفی کاراکترهای ۳D و ۲D، ساعت‌های نبرد، معماها و تم‌های تخته",
+                        text = "معرفی کاراکترهای ۳D و ۲D، ۵ رده ادوات، ساعت نبرد، معماها و راهنمای نسخه ۱.۶.۰",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
